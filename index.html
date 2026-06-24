@@ -121,11 +121,12 @@
       <div class="field">
         <label>Model</label>
         <select id="or-model">
-          <option value="google/gemini-2.0-flash-exp:free">gemini-2.0-flash-exp (BEPUL) ✓</option>
-          <option value="google/gemini-flash-1.5">gemini-1.5-flash</option>
-          <option value="google/gemini-2.5-flash-preview-05-20">gemini-2.5-flash-preview</option>
-          <option value="meta-llama/llama-3.3-70b-instruct:free">Llama 3.3 70B (BEPUL)</option>
+          <option value="meta-llama/llama-3.3-70b-instruct:free">Llama 3.3 70B (BEPUL) ✓</option>
+          <option value="deepseek/deepseek-chat-v3-0324:free">DeepSeek V3 (BEPUL)</option>
+          <option value="google/gemma-3-27b-it:free">Gemma 3 27B (BEPUL)</option>
+          <option value="qwen/qwen-2.5-72b-instruct:free">Qwen 2.5 72B (BEPUL)</option>
           <option value="mistralai/mistral-small-3.2-24b-instruct:free">Mistral Small (BEPUL)</option>
+          <option value="google/gemini-flash-1.5">gemini-1.5-flash (pullik)</option>
         </select>
       </div>
       <p class="hint">
@@ -271,8 +272,7 @@ async function genViaOpenRouter(topic, key, model) {
     body: JSON.stringify({
       model,
       messages: [{ role: "user", content: prompt }],
-      temperature: 0.6,
-      response_format: { type: "json_object" }
+      temperature: 0.6
     })
   });
   if (!res.ok) {
@@ -280,12 +280,29 @@ async function genViaOpenRouter(topic, key, model) {
     const msg = e?.error?.message || ("HTTP " + res.status);
     if (res.status === 401) throw new Error("API kalit noto'g'ri. openrouter.ai/keys dan tekshiring.");
     if (res.status === 429) throw new Error("Limit tugadi. Biroz kuting yoki boshqa modelni tanlang.");
+    if (res.status === 404 || /no endpoints/i.test(msg))
+      throw new Error("Bu model hozir mavjud emas. Boshqa modelni tanlang (masalan Llama 3.3 70B).");
     throw new Error(msg);
   }
   const data = await res.json();
   const txt = data?.choices?.[0]?.message?.content;
   if (!txt) throw new Error("Javob bo'sh.");
-  return JSON.parse(txt);
+  return safeJsonParse(txt);
+}
+
+// Markdown ```json ... ``` yoki ortiqcha matnni tozalab JSON ajratadi
+function safeJsonParse(txt) {
+  // 1) to'g'ridan-to'g'ri urinib ko'ramiz
+  try { return JSON.parse(txt); } catch (_) {}
+  // 2) ```json ... ``` bloklarni olib tashlaymiz
+  let t = txt.replace(/```json/gi, "").replace(/```/g, "").trim();
+  try { return JSON.parse(t); } catch (_) {}
+  // 3) birinchi { dan oxirgi } gacha bo'lakni ajratamiz
+  const a = t.indexOf("{"), b = t.lastIndexOf("}");
+  if (a !== -1 && b !== -1 && b > a) {
+    try { return JSON.parse(t.slice(a, b + 1)); } catch (_) {}
+  }
+  throw new Error("AI javobini o'qib bo'lmadi. Qayta urinib ko'ring yoki boshqa modelni tanlang.");
 }
 
 // ── Google Gemini (direct) ────────────────────────────────────
@@ -310,7 +327,7 @@ async function genViaGemini(topic, key, model) {
   const data = await res.json();
   const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!txt) throw new Error("Javob bo'sh.");
-  return JSON.parse(txt);
+  return safeJsonParse(txt);
 }
 
 // ── Prompt ───────────────────────────────────────────────────
