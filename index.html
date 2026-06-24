@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AI Ustoz — Real-time o'qituvchi (v0.1)</title>
+<style>
+  :root {
+    --bg: #0f0f14;
+    --panel: #16161f;
+    --board: #fbfbf7;
+    --accent: #6c63ff;
+    --accent-2: #10b981;
+    --text: #e8e8ef;
+    --muted: #8a8a9a;
+    --line: #26263300;
+    --board-ink: #1a1a2e;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    overflow: hidden;
+  }
+
+  /* ---------- Boshlang'ich ekran (Home) ---------- */
+  #home {
+    position: fixed; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 28px; padding: 24px; text-align: center;
+    transition: opacity .4s ease;
+  }
+  #home h1 { font-size: 34px; font-weight: 700; letter-spacing: -0.5px; }
+  #home h1 span { color: var(--accent); }
+  #home p.sub { color: var(--muted); font-size: 16px; max-width: 520px; line-height: 1.5; }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid #24242f;
+    border-radius: 18px;
+    padding: 22px;
+    width: 100%; max-width: 540px;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .field { display: flex; flex-direction: column; gap: 6px; text-align: left; }
+  .field label { font-size: 13px; color: var(--muted); }
+  .field input, .field select {
+    background: #0e0e15; border: 1px solid #2b2b3a; color: var(--text);
+    border-radius: 12px; padding: 13px 15px; font-size: 15px; outline: none;
+    transition: border-color .2s;
+  }
+  .field input:focus, .field select:focus { border-color: var(--accent); }
+
+  .examples { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .chip {
+    background: #1d1d2a; border: 1px solid #2b2b3a; color: var(--text);
+    border-radius: 999px; padding: 8px 14px; font-size: 13px; cursor: pointer;
+    transition: all .15s;
+  }
+  .chip:hover { border-color: var(--accent); color: #fff; transform: translateY(-1px); }
+
+  button.primary {
+    background: var(--accent); color: #fff; border: none;
+    border-radius: 12px; padding: 14px; font-size: 16px; font-weight: 600;
+    cursor: pointer; transition: filter .15s, transform .1s;
+  }
+  button.primary:hover { filter: brightness(1.1); }
+  button.primary:active { transform: scale(.98); }
+  button.primary:disabled { opacity: .5; cursor: not-allowed; }
+
+  .hint { font-size: 12px; color: var(--muted); }
+  .hint a { color: var(--accent); }
+
+  /* ---------- Dars ekrani (Lesson / Focus mode) ---------- */
+  #lesson { position: fixed; inset: 0; display: none; flex-direction: column; }
+  #topbar {
+    display: flex; align-items: center; gap: 14px;
+    padding: 12px 18px; background: var(--panel); border-bottom: 1px solid #24242f;
+  }
+  #topbar .title { font-size: 15px; font-weight: 600; flex: 1;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #topbar .step-ind { font-size: 13px; color: var(--muted); }
+  .icon-btn {
+    background: #1d1d2a; border: 1px solid #2b2b3a; color: var(--text);
+    border-radius: 10px; padding: 8px 12px; font-size: 13px; cursor: pointer;
+  }
+  .icon-btn:hover { border-color: var(--accent); }
+
+  #boardWrap { flex: 1; position: relative; background: var(--board); }
+  #board { display: block; width: 100%; height: 100%; }
+
+  /* Pastki ovoz paneli */
+  #voicebar {
+    display: flex; align-items: center; gap: 14px;
+    padding: 14px 18px; background: var(--panel); border-top: 1px solid #24242f;
+  }
+  #pulse {
+    width: 12px; height: 12px; border-radius: 50%; background: var(--muted);
+    flex-shrink: 0;
+  }
+  #pulse.speaking { background: var(--accent-2); animation: pulse 1s infinite; }
+  @keyframes pulse { 0%,100%{ transform: scale(1); opacity:1 } 50%{ transform: scale(1.5); opacity:.5 } }
+  #caption { flex: 1; font-size: 14px; color: var(--text); line-height: 1.4;
+    max-height: 44px; overflow: hidden; }
+
+  /* Loading */
+  #loading { position: fixed; inset: 0; display:none; flex-direction: column;
+    align-items: center; justify-content: center; gap: 18px; background: var(--bg); z-index: 5; }
+  .spinner { width: 46px; height: 46px; border: 4px solid #2b2b3a;
+    border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #loading .steps-log { color: var(--muted); font-size: 14px; text-align: center; line-height: 1.8; }
+
+  .err { color: #ff6b6b; font-size: 13px; min-height: 16px; }
+</style>
+</head>
+<body>
+
+  <!-- ============ HOME ============ -->
+  <div id="home">
+    <div>
+      <h1>AI <span>Ustoz</span></h1>
+      <p class="sub">Mavzuni yozing — sun'iy intellekt ovoz bilan tushuntiradi
+        va doskaga real vaqtda yozib, chizib beradi. Xuddi haqiqiy ustoz kabi.</p>
+    </div>
+
+    <div class="card">
+      <div class="field">
+        <label>Nimani o'rganmoqchisiz?</label>
+        <input id="topic" type="text" placeholder="masalan: Pifagor teoremasi" autocomplete="off" />
+      </div>
+
+      <div class="examples">
+        <span class="chip">Pifagor teoremasi</span>
+        <span class="chip">Nyutonning 2-qonuni</span>
+        <span class="chip">Kvadrat tenglama</span>
+        <span class="chip">Fotosintez jarayoni</span>
+        <span class="chip">Hosila (derivative)</span>
+      </div>
+
+      <div class="field">
+        <label>Gemini API kaliti</label>
+        <input id="apikey" type="password" placeholder="AIza... (brauzerda saqlanadi, hech qayerga yuborilmaydi)" autocomplete="off" />
+      </div>
+
+      <button class="primary" id="startBtn">Darsni boshlash</button>
+      <div class="err" id="homeErr"></div>
+      <p class="hint">API kalit bepul: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> · Ovoz brauzerning bepul TTS xizmatidan.</p>
+    </div>
+  </div>
+
+  <!-- ============ LOADING ============ -->
+  <div id="loading">
+    <div class="spinner"></div>
+    <div class="steps-log" id="loadingLog">AI materialni tahlil qilmoqda...</div>
+  </div>
+
+  <!-- ============ LESSON ============ -->
+  <div id="lesson">
+    <div id="topbar">
+      <button class="icon-btn" id="exitBtn">← Chiqish</button>
+      <div class="title" id="lessonTitle">Dars</div>
+      <div class="step-ind" id="stepInd"></div>
+      <button class="icon-btn" id="replayBtn">↻ Qaytarish</button>
+    </div>
+    <div id="boardWrap">
+      <canvas id="board"></canvas>
+    </div>
+    <div id="voicebar">
+      <div id="pulse"></div>
+      <div id="caption">Tayyor...</div>
+      <button class="icon-btn" id="nextBtn">Keyingi →</button>
+    </div>
+  </div>
+
+<script>
+"use strict";
+
+// ============================================================
+//  AI USTOZ — v0.1 prototype
+//  Oqim: mavzu -> Gemini JSON dars rejasi -> ovoz + sinxron chizma
+// ============================================================
+
+const MODEL = "gemini-2.0-flash"; // kerak bo'lsa shu yerda almashtiring
+const $ = (id) => document.getElementById(id);
+
+// --- API kalitni eslab qolish (faqat shu brauzerda) ---
+const savedKey = localStorage.getItem("gemini_key");
+if (savedKey) $("apikey").value = savedKey;
+
+// --- Misol chiplari ---
+document.querySelectorAll(".chip").forEach(chip => {
+  chip.addEventListener("click", () => { $("topic").value = chip.textContent; });
+});
+
+$("startBtn").addEventListener("click", startLesson);
+$("topic").addEventListener("keydown", (e) => { if (e.key === "Enter") startLesson(); });
+$("exitBtn").addEventListener("click", exitLesson);
+$("replayBtn").addEventListener("click", () => playStep(currentStep));
+$("nextBtn").addEventListener("click", () => { stopSpeak(); nextStep(); });
+
+let lesson = null;       // { title, steps: [{narration, shapes:[...]}] }
+let currentStep = 0;
+
+// ------------------------------------------------------------
+//  1) DARSNI BOSHLASH — Gemini'dan reja olamiz
+// ------------------------------------------------------------
+async function startLesson() {
+  const topic = $("topic").value.trim();
+  const key = $("apikey").value.trim();
+  $("homeErr").textContent = "";
+
+  if (!topic) { $("homeErr").textContent = "Iltimos, mavzuni yozing."; return; }
+  if (!key)   { $("homeErr").textContent = "Iltimos, Gemini API kalitini kiriting."; return; }
+
+  localStorage.setItem("gemini_key", key);
+
+  $("home").style.display = "none";
+  $("loading").style.display = "flex";
+  $("loadingLog").textContent = "AI \"" + topic + "\" mavzusini tahlil qilmoqda...";
+
+  try {
+    lesson = await generateLesson(topic, key);
+    if (!lesson || !lesson.steps || !lesson.steps.length) {
+      throw new Error("Bo'sh javob qaytdi.");
+    }
+    $("loading").style.display = "none";
+    openLesson();
+  } catch (err) {
+    $("loading").style.display = "none";
+    $("home").style.display = "flex";
+    $("homeErr").textContent = "Xatolik: " + err.message;
+    console.error(err);
+  }
+}
+
+// ------------------------------------------------------------
+//  Gemini chaqiruvi (brauzerdan to'g'ridan-to'g'ri)
+// ------------------------------------------------------------
+async function generateLesson(topic, key) {
+  const url = "https://generativelanguage.googleapis.com/v1beta/models/"
+            + MODEL + ":generateContent?key=" + encodeURIComponent(key);
+
+  const systemPrompt =
+`Sen — tajribali ustoz. Mavzuni o'zbek tilida, doskada chizib tushuntirasan.
+Darsni 3-6 ta qisqa QADAMGA bo'l. Har qadamda:
+- "narration": ustoz aytadigan gap (1-2 jumla, o'zbekcha, sodda).
+- "shapes": o'sha qadamda DOSKAGA chiziladigan elementlar ro'yxati.
+
+Doska koordinatalari: kenglik 1000, balandlik 600. (0,0) — chap yuqori burchak.
+Elementlarni shu maydonga joylashtir, chetidan 40px joy qoldir.
+
+shape turlari:
+- {"type":"text","x":N,"y":N,"text":"...","size":N}   // size: 16-40
+- {"type":"line","x1":N,"y1":N,"x2":N,"y2":N}
+- {"type":"arrow","x1":N,"y1":N,"x2":N,"y2":N}
+- {"type":"circle","x":N,"y":N,"r":N}                  // x,y — markaz
+- {"type":"rect","x":N,"y":N,"w":N,"h":N}
+- {"type":"triangle","x1":N,"y1":N,"x2":N,"y2":N,"x3":N,"y3":N}
+
+Faqat JSON qaytar, boshqa matn yozma.`;
+
+  const userPrompt = "Mavzu: " + topic;
+
+  const body = {
+    systemInstruction: { parts: [{ text: systemPrompt }] },
+    contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+    generationConfig: {
+      temperature: 0.6,
+      responseMimeType: "application/json",
+      responseSchema: {
+        type: "OBJECT",
+        properties: {
+          title: { type: "STRING" },
+          steps: {
+            type: "ARRAY",
+            items: {
+              type: "OBJECT",
+              properties: {
+                narration: { type: "STRING" },
+                shapes: {
+                  type: "ARRAY",
+                  items: {
+                    type: "OBJECT",
+                    properties: {
+                      type: { type: "STRING" },
+                      x: { type: "NUMBER" }, y: { type: "NUMBER" },
+                      x1: { type: "NUMBER" }, y1: { type: "NUMBER" },
+                      x2: { type: "NUMBER" }, y2: { type: "NUMBER" },
+                      x3: { type: "NUMBER" }, y3: { type: "NUMBER" },
+                      w: { type: "NUMBER" }, h: { type: "NUMBER" },
+                      r: { type: "NUMBER" },
+                      text: { type: "STRING" }, size: { type: "NUMBER" }
+                    },
+                    required: ["type"]
+                  }
+                }
+              },
+              required: ["narration", "shapes"]
+            }
+          }
+        },
+        required: ["title", "steps"]
+      }
+    }
+  };
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+
+  if (!res.ok) {
+    let msg = "HTTP " + res.status;
+    try { const e = await res.json(); if (e.error && e.error.message) msg = e.error.message; } catch (_) {}
+    throw new Error(msg);
+  }
+
+  const data = await res.json();
+  const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!txt) throw new Error("Javob matni topilmadi.");
+  return JSON.parse(txt);
+}
+
+// ------------------------------------------------------------
+//  2) DARS EKRANINI OCHISH
+// ------------------------------------------------------------
+function openLesson() {
+  $("lesson").style.display = "flex";
+  $("lessonTitle").textContent = lesson.title || $("topic").value;
+  currentStep = 0;
+  setupCanvas();
+  playStep(0);
+}
+
+function exitLesson() {
+  stopSpeak();
+  $("lesson").style.display = "none";
+  $("home").style.display = "flex";
+}
+
+// ------------------------------------------------------------
+//  CANVAS sozlash (retina-aware)
+// ------------------------------------------------------------
+const BOARD_W = 1000, BOARD_H = 600;
+let ctx, scale = 1, offX = 0, offY = 0;
+
+function setupCanvas() {
+  const canvas = $("board");
+  const wrap = $("boardWrap");
+  const dpr = window.devicePixelRatio || 1;
+  const cw = wrap.clientWidth, ch = wrap.clientHeight;
+  canvas.width = cw * dpr;
+  canvas.height = ch * dpr;
+  ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  // 1000x600 mantiqiy maydonni ekranga sig'dirish (aspect-fit)
+  scale = Math.min(cw / BOARD_W, ch / BOARD_H);
+  offX = (cw - BOARD_W * scale) / 2;
+  offY = (ch - BOARD_H * scale) / 2;
+  clearBoard();
+}
+
+window.addEventListener("resize", () => {
+  if ($("lesson").style.display === "flex") {
+    setupCanvas();
+    drawShapesUpTo(currentStep, Infinity); // qayta chizish
+  }
+});
+
+function clearBoard() {
+  const canvas = $("board");
+  ctx.save();
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.fillStyle = "#fbfbf7";
+  ctx.fillRect(0,0,canvas.width, canvas.height);
+  ctx.restore();
+}
+
+// mantiqiy -> ekran koordinatasi
+function tx(x){ return offX + x * scale; }
+function ty(y){ return offY + y * scale; }
+function ts(v){ return v * scale; }
+
+function drawShape(s) {
+  ctx.strokeStyle = "#1a1a2e";
+  ctx.fillStyle = "#1a1a2e";
+  ctx.lineWidth = Math.max(1.5, 2.2 * scale);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  switch ((s.type||"").toLowerCase()) {
+    case "text": {
+      const size = (s.size || 22);
+      ctx.font = "600 " + (size*scale) + "px 'Segoe UI', sans-serif";
+      ctx.textBaseline = "top";
+      ctx.fillText(s.text || "", tx(s.x||0), ty(s.y||0));
+      break;
+    }
+    case "line":
+      ctx.beginPath();
+      ctx.moveTo(tx(s.x1), ty(s.y1));
+      ctx.lineTo(tx(s.x2), ty(s.y2));
+      ctx.stroke();
+      break;
+    case "arrow":
+      drawArrow(s.x1, s.y1, s.x2, s.y2);
+      break;
+    case "circle":
+      ctx.beginPath();
+      ctx.arc(tx(s.x), ty(s.y), ts(s.r||10), 0, Math.PI*2);
+      ctx.stroke();
+      break;
+    case "rect":
+      ctx.strokeRect(tx(s.x), ty(s.y), ts(s.w||10), ts(s.h||10));
+      break;
+    case "triangle":
+      ctx.beginPath();
+      ctx.moveTo(tx(s.x1), ty(s.y1));
+      ctx.lineTo(tx(s.x2), ty(s.y2));
+      ctx.lineTo(tx(s.x3), ty(s.y3));
+      ctx.closePath();
+      ctx.stroke();
+      break;
+    default: break;
+  }
+}
+
+function drawArrow(x1,y1,x2,y2) {
+  const X1=tx(x1),Y1=ty(y1),X2=tx(x2),Y2=ty(y2);
+  ctx.beginPath();
+  ctx.moveTo(X1,Y1); ctx.lineTo(X2,Y2); ctx.stroke();
+  const ang = Math.atan2(Y2-Y1, X2-X1);
+  const h = 12*scale;
+  ctx.beginPath();
+  ctx.moveTo(X2,Y2);
+  ctx.lineTo(X2 - h*Math.cos(ang - Math.PI/6), Y2 - h*Math.sin(ang - Math.PI/6));
+  ctx.moveTo(X2,Y2);
+  ctx.lineTo(X2 - h*Math.cos(ang + Math.PI/6), Y2 - h*Math.sin(ang + Math.PI/6));
+  ctx.stroke();
+}
+
+// barcha oldingi qadamlarni qayta chizish (resize uchun)
+function drawShapesUpTo(stepIdx, shapeCount) {
+  clearBoard();
+  for (let i = 0; i <= stepIdx && i < lesson.steps.length; i++) {
+    const shapes = lesson.steps[i].shapes || [];
+    const limit = (i === stepIdx) ? shapeCount : shapes.length;
+    for (let j = 0; j < Math.min(limit, shapes.length); j++) drawShape(shapes[j]);
+  }
+}
+
+// ------------------------------------------------------------
+//  3) QADAMNI IJRO ETISH — ovoz + sinxron chizma
+// ------------------------------------------------------------
+let revealedShapesBefore = 0; // shu qadamgacha chizilganlar saqlanadi
+
+function playStep(idx) {
+  if (idx < 0 || idx >= lesson.steps.length) return;
+  currentStep = idx;
+  const step = lesson.steps[idx];
+  $("stepInd").textContent = (idx+1) + " / " + lesson.steps.length;
+
+  // oldingi qadamlar doskada qoladi, faqat shu qadam yangidan chiziladi
+  drawShapesUpTo(idx, 0);
+
+  const shapes = step.shapes || [];
+  let drawnCount = 0;
+
+  // Ovozni boshlaymiz va so'z chegaralariga qarab shaklларni ochamiz
+  speak(step.narration, {
+    onBoundary: (progress) => {
+      // progress: 0..1 — narration qancha aytilgani
+      const shouldDraw = Math.ceil(progress * shapes.length);
+      while (drawnCount < shouldDraw && drawnCount < shapes.length) {
+        drawShape(shapes[drawnCount]);
+        drawnCount++;
+      }
+    },
+    onEnd: () => {
+      // qolgan shakllar chizilsin
+      while (drawnCount < shapes.length) { drawShape(shapes[drawnCount]); drawnCount++; }
+    }
+  });
+
+  // Agar TTS boundary bermasa (ba'zi brauzerlar) — zaxira: vaqt bo'yicha chizish
+  fallbackTimedReveal(shapes, () => drawnCount, (n)=>{ 
+    while (drawnCount < n && drawnCount < shapes.length){ drawShape(shapes[drawnCount]); drawnCount++; }
+  }, step.narration);
+}
+
+function nextStep() {
+  if (currentStep < lesson.steps.length - 1) playStep(currentStep + 1);
+  else { $("caption").textContent = "Dars tugadi! 🎉"; }
+}
+
+// ------------------------------------------------------------
+//  TTS (browser SpeechSynthesis)
+// ------------------------------------------------------------
+let synth = window.speechSynthesis;
+let curUtter = null;
+
+function pickVoice() {
+  const voices = synth.getVoices();
+  // o'zbek bo'lmasa — rus yoki turkcha yaqinroq talaffuz, aks holda default
+  return voices.find(v => /uz/i.test(v.lang))
+      || voices.find(v => /ru/i.test(v.lang))
+      || voices.find(v => /tr/i.test(v.lang))
+      || voices[0] || null;
+}
+
+function speak(text, { onBoundary, onEnd } = {}) {
+  stopSpeak();
+  if (!text) { onEnd && onEnd(); return; }
+
+  $("caption").textContent = text;
+  $("pulse").classList.add("speaking");
+
+  const u = new SpeechSynthesisUtterance(text);
+  const v = pickVoice();
+  if (v) u.voice = v;
+  u.lang = v ? v.lang : "uz-UZ";
+  u.rate = 0.98; u.pitch = 1.0;
+
+  const total = text.length;
+  u.onboundary = (e) => {
+    if (typeof e.charIndex === "number" && total > 0) {
+      onBoundary && onBoundary(Math.min(1, e.charIndex / total));
+    }
+  };
+  u.onend = () => {
+    $("pulse").classList.remove("speaking");
+    onBoundary && onBoundary(1);
+    onEnd && onEnd();
+  };
+  u.onerror = () => { $("pulse").classList.remove("speaking"); onEnd && onEnd(); };
+
+  curUtter = u;
+  synth.speak(u);
+}
+
+function stopSpeak() {
+  if (synth.speaking || synth.pending) synth.cancel();
+  $("pulse").classList.remove("speaking");
+}
+
+// Zaxira: agar onboundary ishlamasa, narration uzunligiga qarab vaqt bo'yicha ochish
+function fallbackTimedReveal(shapes, getDrawn, drawTo, text) {
+  if (!shapes.length) return;
+  const est = Math.max(2000, (text||"").length * 60); // ~60ms/belgi
+  const per = est / shapes.length;
+  let i = 1;
+  const timer = setInterval(() => {
+    if (!synth.speaking && getDrawn() === 0) {
+      // ovoz umuman ishlamadi — baribir chizamiz
+      drawTo(i); i++;
+      if (i > shapes.length) clearInterval(timer);
+    } else if (getDrawn() >= shapes.length) {
+      clearInterval(timer);
+    }
+  }, per);
+  setTimeout(()=>clearInterval(timer), est + 4000);
+}
+
+// ovozlar asinxron yuklanadi
+if (synth) synth.onvoiceschanged = () => {};
+</script>
+</body>
+</html>
