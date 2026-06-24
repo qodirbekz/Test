@@ -146,6 +146,16 @@
         <input id="apikey" type="password" placeholder="AIza... (brauzerda saqlanadi, hech qayerga yuborilmaydi)" autocomplete="off" />
       </div>
 
+      <div class="field">
+        <label>Model tanlang</label>
+        <select id="modelSel">
+          <option value="gemini-1.5-flash">gemini-1.5-flash (tavsiya — bepul)</option>
+          <option value="gemini-1.5-flash-8b">gemini-1.5-flash-8b (eng arzon)</option>
+          <option value="gemini-2.0-flash">gemini-2.0-flash (yangi)</option>
+          <option value="gemini-2.5-flash-lite-preview-06-17">gemini-2.5-flash-lite (eng yangi bepul)</option>
+        </select>
+      </div>
+
       <button class="primary" id="startBtn">Darsni boshlash</button>
       <div class="err" id="homeErr"></div>
       <p class="hint">API kalit bepul: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> · Ovoz brauzerning bepul TTS xizmatidan.</p>
@@ -184,7 +194,9 @@
 //  Oqim: mavzu -> Gemini JSON dars rejasi -> ovoz + sinxron chizma
 // ============================================================
 
-const MODEL = "gemini-2.0-flash"; // kerak bo'lsa shu yerda almashtiring
+// gemini-1.5-flash → bepul tier uchun eng ishonchli model
+// agar "quota exceeded" chiqsa → gemini-1.5-flash-8b yoki gemini-2.5-flash-lite-preview-06-17 sinab ko'ring
+const MODEL = "gemini-1.5-flash";
 const $ = (id) => document.getElementById(id);
 
 // --- API kalitni eslab qolish (faqat shu brauzerda) ---
@@ -241,8 +253,9 @@ async function startLesson() {
 //  Gemini chaqiruvi (brauzerdan to'g'ridan-to'g'ri)
 // ------------------------------------------------------------
 async function generateLesson(topic, key) {
+  const selectedModel = $("modelSel").value || MODEL;
   const url = "https://generativelanguage.googleapis.com/v1beta/models/"
-            + MODEL + ":generateContent?key=" + encodeURIComponent(key);
+            + selectedModel + ":generateContent?key=" + encodeURIComponent(key);
 
   const systemPrompt =
 `Sen — tajribali ustoz. Mavzuni o'zbek tilida, doskada chizib tushuntirasan.
@@ -316,7 +329,19 @@ Faqat JSON qaytar, boshqa matn yozma.`;
 
   if (!res.ok) {
     let msg = "HTTP " + res.status;
-    try { const e = await res.json(); if (e.error && e.error.message) msg = e.error.message; } catch (_) {}
+    try {
+      const e = await res.json();
+      if (e.error && e.error.message) {
+        msg = e.error.message;
+        // Quota xatoligini tushunarli qiling
+        if (msg.includes("quota") || msg.includes("RESOURCE_EXHAUSTED")) {
+          msg = "Quota tugagan. Iltimos: 1) aistudio.google.com/apikey'da billing yoqing YOKI 2) biroz kuting (1-2 daqiqa) va qayta urining.";
+        }
+        if (msg.includes("API_KEY_INVALID") || msg.includes("invalid")) {
+          msg = "API kalit noto'g'ri. aistudio.google.com/apikey dan yangi kalit oling.";
+        }
+      }
+    } catch (_) {}
     throw new Error(msg);
   }
 
