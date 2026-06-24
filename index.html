@@ -108,12 +108,33 @@
     <div class="field">
       <label>API provayder</label>
       <div class="provider-tabs">
-        <div class="ptab active" data-p="openrouter">OpenRouter <br><small style="color:#10b981">✓ Bepul, tez</small></div>
-        <div class="ptab" data-p="gemini">Google Gemini <br><small style="color:#8a8a9a">Billing kerak</small></div>
+        <div class="ptab active" data-p="groq">Groq <br><small style="color:#10b981">✓ Bepul, karta yo'q</small></div>
+        <div class="ptab" data-p="openrouter">OpenRouter <br><small style="color:#8a8a9a">50/kun limit</small></div>
+        <div class="ptab" data-p="gemini">Gemini <br><small style="color:#8a8a9a">Billing kerak</small></div>
       </div>
     </div>
 
-    <div id="openrouter-fields">
+    <div id="groq-fields">
+      <div class="field">
+        <label>Groq API kaliti</label>
+        <input id="gq-key" type="password" placeholder="gsk_..." autocomplete="off" />
+      </div>
+      <div class="field">
+        <label>Model</label>
+        <select id="gq-model">
+          <option value="llama-3.3-70b-versatile">Llama 3.3 70B (tavsiya) ✓</option>
+          <option value="llama-3.1-8b-instant">Llama 3.1 8B (eng tez)</option>
+          <option value="openai/gpt-oss-120b">GPT-OSS 120B</option>
+          <option value="moonshotai/kimi-k2-instruct">Kimi K2</option>
+        </select>
+      </div>
+      <p class="hint">
+        Bepul kalit (kredit karta KERAK EMAS): <a href="https://console.groq.com/keys" target="_blank">console.groq.com/keys</a>
+        → Google bilan kiring → "Create API Key"
+      </p>
+    </div>
+
+    <div id="openrouter-fields" style="display:none">
       <div class="field">
         <label>OpenRouter API kaliti</label>
         <input id="or-key" type="password" placeholder="sk-or-v1-..." autocomplete="off" />
@@ -131,7 +152,7 @@
       </div>
       <p class="hint">
         Bepul kalit: <a href="https://openrouter.ai/keys" target="_blank">openrouter.ai/keys</a>
-        → Google bilan kiring → "Create Key" (kredit karta kerak emas)
+        (kuniga 50 so'rov, tez-tez band bo'ladi)
       </p>
     </div>
 
@@ -186,24 +207,20 @@
 const $ = id => document.getElementById(id);
 
 // ── Provider toggle ──────────────────────────────────────────
-let provider = "openrouter";
+let provider = "groq";
 document.querySelectorAll(".ptab").forEach(tab => {
   tab.addEventListener("click", () => {
     document.querySelectorAll(".ptab").forEach(t => t.classList.remove("active"));
     tab.classList.add("active");
     provider = tab.dataset.p;
-    $("openrouter-fields").style.display = provider === "openrouter" ? "flex" : "none";
-    $("gemini-fields").style.display     = provider === "gemini"     ? "flex" : "none";
-    $("openrouter-fields").style.flexDirection = "column";
-    $("openrouter-fields").style.gap = "14px";
-    $("gemini-fields").style.flexDirection = "column";
-    $("gemini-fields").style.gap = "14px";
+    const show = p => { const el = $(p + "-fields"); if (el){ el.style.display = provider===p ? "flex":"none"; el.style.flexDirection="column"; el.style.gap="14px"; } };
+    show("groq"); show("openrouter"); show("gemini");
   });
 });
 
 // saved keys
-["or-key","g-key"].forEach(id => {
-  const v = localStorage.getItem(id); if (v) $(id).value = v;
+["gq-key","or-key","g-key"].forEach(id => {
+  const v = localStorage.getItem(id); if (v && $(id)) $(id).value = v;
 });
 
 // chips
@@ -227,7 +244,12 @@ async function startLesson() {
 
   // key va model
   let key, model;
-  if (provider === "openrouter") {
+  if (provider === "groq") {
+    key   = $("gq-key").value.trim();
+    model = $("gq-model").value;
+    if (!key) { $("homeErr").textContent = "Groq API kalitini kiriting (console.groq.com/keys)."; return; }
+    localStorage.setItem("gq-key", key);
+  } else if (provider === "openrouter") {
     key   = $("or-key").value.trim();
     model = $("or-model").value;
     if (!key) { $("homeErr").textContent = "OpenRouter API kalitini kiriting."; return; }
@@ -244,9 +266,11 @@ async function startLesson() {
   $("loadingLog").textContent = `AI "${topic}" mavzusini tahlil qilmoqda...`;
 
   try {
-    lesson = provider === "openrouter"
-      ? await genViaOpenRouter(topic, key, model)
-      : await genViaGemini(topic, key, model);
+    let res;
+    if (provider === "groq")            res = await genViaGroq(topic, key, model);
+    else if (provider === "openrouter") res = await genViaOpenRouter(topic, key, model);
+    else                                res = await genViaGemini(topic, key, model);
+    lesson = res;
 
     if (!lesson?.steps?.length) throw new Error("Bo'sh javob.");
     $("loading").style.display = "none";
@@ -256,6 +280,36 @@ async function startLesson() {
     $("home").style.display = "flex";
     $("homeErr").textContent = "Xatolik: " + err.message;
   }
+}
+
+// ── Groq (OpenAI-compatible, BEPUL, eng ishonchli) ───────────
+async function genViaGroq(topic, key, model) {
+  const prompt = buildPrompt(topic);
+  const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": "Bearer " + key
+    },
+    body: JSON.stringify({
+      model,
+      messages: [{ role: "user", content: prompt }],
+      temperature: 0.6,
+      response_format: { type: "json_object" }
+    })
+  });
+  if (!res.ok) {
+    const e = await res.json().catch(() => ({}));
+    const msg = e?.error?.message || ("HTTP " + res.status);
+    if (res.status === 401) throw new Error("API kalit noto'g'ri. console.groq.com/keys dan tekshiring.");
+    if (res.status === 429) throw new Error("Limit (30/min) tugadi. 1 daqiqa kuting va qayta urining.");
+    if (res.status === 404) throw new Error("Bu model mavjud emas. Llama 3.3 70B ni tanlang.");
+    throw new Error(msg);
+  }
+  const data = await res.json();
+  const txt = data?.choices?.[0]?.message?.content;
+  if (!txt) throw new Error("Javob bo'sh.");
+  return safeJsonParse(txt);
 }
 
 // ── OpenRouter (OpenAI-compatible) ───────────────────────────
