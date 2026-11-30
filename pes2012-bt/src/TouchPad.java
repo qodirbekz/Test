@@ -3,32 +3,32 @@ import javax.microedition.lcdui.Graphics;
 import javax.microedition.lcdui.Image;
 
 /**
- * On-screen touch controls for the game canvas "b" (240x320).
+ * On-screen touch controls for the game canvas "b".
  *
  * build/PatchCanvas.java adds pointerPressed/Dragged/Released to b that call
- * press/drag/release here, calls frame(g) at the start of every b.paint(g)
- * and draw(b.i) before each return from it.
+ * press/drag/release here, calls frame(this, g) at the start of every
+ * b.paint(g) and draw(b.i) before it returns.
+ *
+ * The game always draws a 240x320 picture. Two layouts:
+ *  - Wide (landscape, e.g. J2ME Loader resolution 568x320 = 16:9): the game
+ *    is drawn in the middle, the joystick sits in the left side panel and
+ *    the buttons in the right one, so nothing covers the pitch.
+ *  - Narrow (240x320 portrait): controls are drawn over the game, and only
+ *    after the screen was touched once (keypad players never see them).
  *
  * Everything is turned into ordinary key presses (b.keyPressed/keyReleased),
  * so the game logic, the keypad and the Bluetooth sync stay as they were.
  *
- * Match (screen 63):
- *   left half   floating 8-way joystick (diagonals are keys 1/3/7/9)
- *   PAS         key 5: pass, hold to shoot, double tap = through ball / tackle
- *   ZARBA       key 0: shoot / tackle
- *   SPRINT      double-taps the current direction for you (hold to repeat)
- *   *           switch player / through ball
- *   #           call keeper out
- *   II          pause (right soft key)
- * Menus: swipe = arrows, tap = OK, bottom corners = soft keys.
- *
- * The overlay is drawn only after the screen has been touched once, so
- * keypad players never see it.
+ * Match (screen 63): joystick = 8 directions (diagonals are keys 1/3/7/9),
+ * PASS = 5, SHOOT = 0, SPRINT double-taps the current direction for you,
+ * SWITCH = *, KEEPER = #, II = pause (right soft key).
+ * Menus: swipe = arrows, tap = OK, SELECT / BACK = soft keys.
  */
 final class TouchPad {
-	private static final int W = 240;
-	private static final int H = 320;
+	private static final int GW = 240;
+	private static final int GH = 320;
 	private static final int MATCH = 63;
+	private static final int MIN_PANEL = 96;
 
 	private static final int K_UP = -1;
 	private static final int K_DOWN = -2;
@@ -41,26 +41,37 @@ final class TouchPad {
 	// 8 directions, clockwise from east: E SE S SW W NW N NE
 	private static final int[] DIR8 = {K_RIGHT, 57, K_DOWN, 55, K_LEFT, 49, K_UP, 51};
 
-	// ---- buttons (match) ----
+	// ---- buttons ----
 	private static final int B_PASS = 0;
 	private static final int B_SHOT = 1;
 	private static final int B_SPRINT = 2;
-	private static final int B_STAR = 3;
-	private static final int B_HASH = 4;
+	private static final int B_SWITCH = 3;
+	private static final int B_KEEPER = 4;
 	private static final int B_PAUSE = 5;
-	private static final int NB = 6;
-	private static final int[] BX = {204, 150, 210, 158, 222, 222};
-	private static final int[] BY = {282, 297, 222, 247, 176, 18};
-	private static final int[] BR = {27, 21, 21, 17, 14, 14};
-	private static final int[] BKEY = {53, 48, 0, 42, 35, K_RSK};
-	private static final String[] BLABEL = {"PAS", "ZARBA", "SPRINT", "*", "#", "II"};
-	private static final int[] BCOLOR = {0x2E9BFF, 0xFF4B3A, 0xFFC21A, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF};
+	private static final int B_SELECT = 6; // menus, wide layout only
+	private static final int B_BACK = 7;   // menus, wide layout only
+	private static final int NB = 8;
+	private static final int[] BKEY = {53, 48, 0, 42, 35, K_RSK, K_LSK, K_RSK};
+	private static final String[] BLABEL = {"PASS", "SHOOT", "SPRINT", "SWITCH", "KEEPER", "II", "SELECT", "BACK"};
+	private static final int[] BCOLOR = {0x2E9BFF, 0xFF4B3A, 0xFFC21A, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0x3CCB5A, 0xFFFFFF};
+	private static final int[] bx = new int[NB];
+	private static final int[] by = new int[NB];
+	private static final int[] br = new int[NB];
+
+	// ---- layout ----
+	private static int sw = GW;
+	private static int sh = GH;
+	private static boolean wide;
+	private static int offX;
+	private static int offY;
+	private static int layoutW = -1;
+	private static int layoutH = -1;
 
 	// ---- joystick ----
-	private static final int JOY_R = 36;
-	private static final int KNOB_R = 15;
-	private static final int JOY_DEF_X = 54;
-	private static final int JOY_DEF_Y = 262;
+	private static int joyR;
+	private static int knobR;
+	private static int joyDefX;
+	private static int joyDefY;
 	private static final int DEAD = 9;
 
 	// ---- pointers ----
@@ -92,10 +103,10 @@ final class TouchPad {
 
 	// joystick state
 	private static int joyPtr = -1;
-	private static int jcx = JOY_DEF_X;
-	private static int jcy = JOY_DEF_Y;
-	private static int kx = JOY_DEF_X;
-	private static int ky = JOY_DEF_Y;
+	private static int jcx;
+	private static int jcy;
+	private static int kx;
+	private static int ky;
 	private static int joyKey;      // wanted direction key, 0 = none
 	private static int joyApplied;  // direction key currently pressed in the game
 
@@ -126,25 +137,24 @@ final class TouchPad {
 		if (role[p] != R_NONE) {
 			release(c, x, y); // lost release from before
 		}
+		int bi = hitButton(x, y);
+		if (bi >= 0) {
+			role[p] = R_BTN;
+			pBtn[p] = bi;
+			startButton(bi);
+			return;
+		}
 		if (screen == MATCH) {
-			int bi = hitButton(x, y);
-			if (bi >= 0) {
-				role[p] = R_BTN;
-				pBtn[p] = bi;
-				btnDown[bi] = true;
-				if (bi == B_SPRINT) {
-					sprintHeld = true;
-					nextSprint = 0;
-				} else {
-					hold(BKEY[bi]);
-				}
-				return;
-			}
-			if (x < W / 2 + 10 && y > 120 && joyPtr < 0) {
+			if (inJoyZone(x, y) && joyPtr < 0) {
 				role[p] = R_JOY;
 				joyPtr = p;
-				jcx = clamp(x, JOY_R, W / 2 - 4);
-				jcy = clamp(y, 120 + JOY_R / 2, H - JOY_R / 2);
+				if (wide) {
+					jcx = clamp(x, joyR + 4, offX - joyR - 4);
+					jcy = clamp(y, joyR + 4, sh - joyR - 4);
+				} else {
+					jcx = clamp(x, joyR, GW / 2 - 4);
+					jcy = clamp(y, 120 + joyR / 2, GH - joyR / 2);
+				}
 				kx = x;
 				ky = y;
 				setJoy(x, y);
@@ -154,7 +164,7 @@ final class TouchPad {
 			return;
 		}
 		// menus
-		if (y > H - 44 && (x < 64 || x > W - 64)) {
+		if (!wide && y > GH - 44 && (x < 64 || x > GW - 64)) {
 			role[p] = R_SOFT;
 			pKey[p] = x < 64 ? K_LSK : K_RSK;
 			hold(pKey[p]);
@@ -176,18 +186,12 @@ final class TouchPad {
 				setJoy(x, y);
 				break;
 			case R_BTN: {
-				// sliding a finger off a button releases it; onto another presses that
+				// sliding onto another button switches to it
 				int bi = hitButton(x, y);
 				if (bi != pBtn[p] && bi >= 0) {
 					endButton(pBtn[p]);
 					pBtn[p] = bi;
-					btnDown[bi] = true;
-					if (bi == B_SPRINT) {
-						sprintHeld = true;
-						nextSprint = 0;
-					} else {
-						hold(BKEY[bi]);
-					}
+					startButton(bi);
 				}
 				break;
 			}
@@ -196,7 +200,7 @@ final class TouchPad {
 				int dy = y - pSY[p];
 				int ax = dx < 0 ? -dx : dx;
 				int ay = dy < 0 ? -dy : dy;
-				int k = 0;
+				int k;
 				if (ax > 18 || ay > 18) {
 					if (ax > ay) {
 						k = dx < 0 ? K_LEFT : K_RIGHT;
@@ -206,7 +210,7 @@ final class TouchPad {
 				} else if (pKey[p] == 0) {
 					break;
 				} else {
-					k = pKey[p]; // keep until moved far enough the other way
+					k = pKey[p];
 				}
 				if (k != pKey[p]) {
 					if (pKey[p] != 0) {
@@ -231,8 +235,8 @@ final class TouchPad {
 				joyKey = 0;
 				applyJoy();
 				pulse = 0;
-				kx = jcx = JOY_DEF_X;
-				ky = jcy = JOY_DEF_Y;
+				kx = jcx = joyDefX;
+				ky = jcy = joyDefY;
 				break;
 			case R_BTN:
 				endButton(pBtn[p]);
@@ -254,19 +258,24 @@ final class TouchPad {
 		role[p] = R_NONE;
 	}
 
-	/** Start of b.paint(g), before the game reads the keys. */
-	static void frame(Graphics g) {
+	/** Start of b.paint(g), before the game reads the keys or draws. */
+	static void frame(b c, Graphics g) {
+		cv = c;
 		gfx = g;
 		frameNo++;
-		if (cv == null) {
-			return;
+		try {
+			layout(c.getWidth(), c.getHeight());
+			// the game draws its 240x320 picture at (offX, offY)
+			g.translate(offX - g.getTranslateX(), offY - g.getTranslateY());
+		} catch (Throwable t) {
+			// keep the game running
 		}
 		for (int i = 0; i < nk; i++) {
 			if (kPending[i] && frameNo - kSince[i] >= 2) {
 				kPending[i] = false;
-				cv.keyReleased(kCode[i]);
+				c.keyReleased(kCode[i]);
 			} else if (kCount[i] > 0) {
-				cv.keyPressed(kCode[i]); // the game clears keys on some screens
+				c.keyPressed(kCode[i]); // the game clears keys on some screens
 			}
 		}
 		if (screen != MATCH && (joyKey != 0 || sprintHeld)) {
@@ -293,48 +302,44 @@ final class TouchPad {
 		}
 		pressJoy(joyKey);
 		if (joyApplied != 0) {
-			cv.keyPressed(joyApplied);
+			c.keyPressed(joyApplied);
 		}
 	}
 
 	/** End of b.paint(); state is the game's current screen (b.i). */
 	static void draw(int state) {
-		Graphics g = gfx;
 		if (state != screen) {
 			if (screen == MATCH || state == MATCH) {
 				releaseAll();
 			}
 			screen = state;
 		}
-		if (!used || state != MATCH || g == null) {
+		Graphics g = gfx;
+		if (g == null) {
 			return;
 		}
 		try {
+			g.translate(-g.getTranslateX(), -g.getTranslateY());
+			g.setClip(0, 0, sw, sh);
+			if (wide) {
+				drawPanels(g);
+			}
+			boolean match = state == MATCH;
+			if (!wide && (!used || !match)) {
+				return;
+			}
 			if (btnImg == null) {
 				build();
 			}
-			g.setClip(0, 0, W, H);
-			g.drawImage(joyBase, jcx - JOY_R, jcy - JOY_R, 20);
-			int dx = kx - jcx;
-			int dy = ky - jcy;
-			int d2 = dx * dx + dy * dy;
-			if (d2 > JOY_R * JOY_R) {
-				int d = isqrt(d2);
-				dx = dx * JOY_R / d;
-				dy = dy * JOY_R / d;
-			}
-			g.drawImage(joyKnob, jcx + dx - KNOB_R, jcy + dy - KNOB_R, 20);
 			g.setFont(font);
-			int fh = font.getHeight();
-			for (int i = 0; i < NB; i++) {
-				boolean on = btnDown[i] || (i == B_SPRINT && pulse > 0);
-				g.drawImage(on ? btnImgOn[i] : btnImg[i], BX[i] - BR[i], BY[i] - BR[i], 20);
-				String s = BLABEL[i];
-				int ty = BY[i] - fh / 2;
-				g.setColor(0x000000);
-				g.drawString(s, BX[i] + 1, ty + 1, 17);
-				g.setColor(0xFFFFFF);
-				g.drawString(s, BX[i], ty, 17);
+			if (match) {
+				drawJoy(g);
+				for (int i = 0; i <= B_PAUSE; i++) {
+					drawButton(g, i);
+				}
+			} else if (wide) {
+				drawButton(g, B_SELECT);
+				drawButton(g, B_BACK);
 			}
 		} catch (Throwable t) {
 			used = false; // never break the game because of the overlay
@@ -342,7 +347,147 @@ final class TouchPad {
 	}
 
 	// =====================================================================
-	// Internals
+	// Layout and drawing
+	// =====================================================================
+
+	private static void layout(int w, int h) {
+		if (w == layoutW && h == layoutH) {
+			return;
+		}
+		layoutW = w;
+		layoutH = h;
+		sw = w > 0 ? w : GW;
+		sh = h > 0 ? h : GH;
+		wide = sw - GW >= 2 * MIN_PANEL;
+		if (wide) {
+			offX = (sw - GW) / 2;
+			offY = sh > GH ? (sh - GH) / 2 : 0;
+			int pw = offX;
+			int s = pw < sh / 2 ? pw : sh / 2; // panel scale
+			joyR = s * 32 / 100;
+			knobR = joyR * 42 / 100;
+			joyDefX = pw / 2;
+			joyDefY = sh - joyR - s * 18 / 100;
+			int rx = offX + GW; // right panel left edge
+			int cx = rx + pw / 2;
+			setBtn(B_PASS, cx + s * 22 / 100, sh - s * 40 / 100, s * 21 / 100);
+			setBtn(B_SHOT, cx - s * 30 / 100, sh - s * 20 / 100, s * 17 / 100);
+			setBtn(B_SPRINT, cx - s * 26 / 100, sh - s * 77 / 100, s * 17 / 100);
+			setBtn(B_SWITCH, cx + s * 30 / 100, sh - s * 100 / 100, s * 15 / 100);
+			setBtn(B_KEEPER, cx - s * 18 / 100, sh - s * 128 / 100, s * 12 / 100);
+			setBtn(B_PAUSE, sw - s * 16 / 100, s * 16 / 100, s * 11 / 100);
+			setBtn(B_SELECT, pw / 2, sh - s * 22 / 100, s * 18 / 100);
+			setBtn(B_BACK, rx + pw / 2, sh - s * 22 / 100, s * 18 / 100);
+		} else {
+			offX = 0;
+			offY = 0;
+			joyR = 36;
+			knobR = 15;
+			joyDefX = 54;
+			joyDefY = 262;
+			setBtn(B_PASS, 204, 282, 27);
+			setBtn(B_SHOT, 150, 297, 21);
+			setBtn(B_SPRINT, 210, 222, 21);
+			setBtn(B_SWITCH, 158, 247, 17);
+			setBtn(B_KEEPER, 222, 176, 14);
+			setBtn(B_PAUSE, 222, 18, 14);
+			setBtn(B_SELECT, 0, 0, 0);
+			setBtn(B_BACK, 0, 0, 0);
+		}
+		kx = jcx = joyDefX;
+		ky = jcy = joyDefY;
+		btnImg = null; // rebuild images for the new sizes
+	}
+
+	private static void setBtn(int i, int x, int y, int r) {
+		bx[i] = x;
+		by[i] = y;
+		br[i] = r;
+	}
+
+	private static void drawPanels(Graphics g) {
+		g.setColor(0x0B1A10);
+		g.fillRect(0, 0, offX, sh);
+		g.fillRect(offX + GW, 0, sw - offX - GW, sh);
+		if (offY > 0) {
+			g.fillRect(offX, 0, GW, offY);
+			g.fillRect(offX, offY + GH, GW, sh - offY - GH);
+		}
+		g.setColor(0x2E5A3A);
+		g.drawLine(offX - 1, 0, offX - 1, sh);
+		g.drawLine(offX + GW, 0, offX + GW, sh);
+	}
+
+	private static void drawJoy(Graphics g) {
+		g.drawImage(joyBase, jcx - joyR, jcy - joyR, 20);
+		int dx = kx - jcx;
+		int dy = ky - jcy;
+		int d2 = dx * dx + dy * dy;
+		if (d2 > joyR * joyR) {
+			int d = isqrt(d2);
+			dx = dx * joyR / d;
+			dy = dy * joyR / d;
+		}
+		g.drawImage(joyKnob, jcx + dx - knobR, jcy + dy - knobR, 20);
+	}
+
+	private static void drawButton(Graphics g, int i) {
+		if (br[i] <= 0) {
+			return;
+		}
+		boolean on = btnDown[i] || (i == B_SPRINT && pulse > 0);
+		g.drawImage(on ? btnImgOn[i] : btnImg[i], bx[i] - br[i], by[i] - br[i], 20);
+		String s = BLABEL[i];
+		int ty = by[i] - font.getHeight() / 2;
+		g.setColor(0x000000);
+		g.drawString(s, bx[i] + 1, ty + 1, 17);
+		g.setColor(0xFFFFFF);
+		g.drawString(s, bx[i], ty, 17);
+	}
+
+	private static void build() {
+		font = Font.getFont(0, 1, 8); // system, bold, small
+		Image[] off = new Image[NB];
+		Image[] on = new Image[NB];
+		for (int i = 0; i < NB; i++) {
+			if (br[i] > 0) {
+				off[i] = disc(br[i], BCOLOR[i], 0x58, 0xB0);
+				on[i] = disc(br[i], BCOLOR[i], 0xB0, 0xF0);
+			}
+		}
+		joyBase = disc(joyR, 0xFFFFFF, 0x30, 0x90);
+		joyKnob = disc(knobR, 0xFFFFFF, 0x90, 0xD0);
+		btnImgOn = on;
+		btnImg = off;
+	}
+
+	/** Translucent filled circle with a brighter rim. */
+	private static Image disc(int r, int rgb, int fillA, int rimA) {
+		int s = r * 2;
+		int[] px = new int[s * s];
+		int rin = (r - 2) * (r - 2);
+		int rout = r * r;
+		for (int y = 0; y < s; y++) {
+			for (int x = 0; x < s; x++) {
+				int dx = 2 * x + 1 - s;
+				int dy = 2 * y + 1 - s;
+				int d = (dx * dx + dy * dy) / 4;
+				int a;
+				if (d >= rout) {
+					a = 0;
+				} else if (d >= rin) {
+					a = rimA;
+				} else {
+					a = fillA;
+				}
+				px[y * s + x] = (a << 24) | rgb;
+			}
+		}
+		return Image.createRGBImage(px, s, s, true);
+	}
+
+	// =====================================================================
+	// Input internals
 	// =====================================================================
 
 	private static int pointer() {
@@ -361,13 +506,35 @@ final class TouchPad {
 		return p;
 	}
 
+	private static boolean inJoyZone(int x, int y) {
+		if (wide) {
+			return x < offX + 30;
+		}
+		return x < GW / 2 + 10 && y > 120;
+	}
+
+	/** Buttons that are active on the current screen. */
 	private static int hitButton(int x, int y) {
+		int from;
+		int to;
+		if (screen == MATCH) {
+			from = 0;
+			to = B_PAUSE;
+		} else if (wide) {
+			from = B_SELECT;
+			to = B_BACK;
+		} else {
+			return -1;
+		}
 		int best = -1;
 		int bestD = 0;
-		for (int i = 0; i < NB; i++) {
-			int dx = x - BX[i];
-			int dy = y - BY[i];
-			int r = BR[i] + 9;
+		for (int i = from; i <= to; i++) {
+			if (br[i] <= 0) {
+				continue;
+			}
+			int dx = x - bx[i];
+			int dy = y - by[i];
+			int r = br[i] + 9;
 			int d = dx * dx + dy * dy;
 			if (d <= r * r && (best < 0 || d < bestD)) {
 				best = i;
@@ -375,6 +542,16 @@ final class TouchPad {
 			}
 		}
 		return best;
+	}
+
+	private static void startButton(int bi) {
+		btnDown[bi] = true;
+		if (bi == B_SPRINT) {
+			sprintHeld = true;
+			nextSprint = 0;
+		} else {
+			hold(BKEY[bi]);
+		}
 	}
 
 	private static void endButton(int bi) {
@@ -492,8 +669,8 @@ final class TouchPad {
 		pulse = 0;
 		joyPtr = -1;
 		joyKey = 0;
-		kx = jcx = JOY_DEF_X;
-		ky = jcy = JOY_DEF_Y;
+		kx = jcx = joyDefX;
+		ky = jcy = joyDefY;
 		if (cv == null) {
 			return;
 		}
@@ -507,44 +684,10 @@ final class TouchPad {
 		}
 	}
 
-	private static void build() {
-		font = Font.getFont(0, 1, 8); // system, bold, small
-		btnImg = new Image[NB];
-		btnImgOn = new Image[NB];
-		for (int i = 0; i < NB; i++) {
-			btnImg[i] = disc(BR[i], BCOLOR[i], 0x58, 0xB0);
-			btnImgOn[i] = disc(BR[i], BCOLOR[i], 0xB0, 0xF0);
-		}
-		joyBase = disc(JOY_R, 0xFFFFFF, 0x30, 0x90);
-		joyKnob = disc(KNOB_R, 0xFFFFFF, 0x90, 0xD0);
-	}
-
-	/** Translucent filled circle with a brighter rim. */
-	private static Image disc(int r, int rgb, int fillA, int rimA) {
-		int s = r * 2;
-		int[] px = new int[s * s];
-		int rin = (r - 2) * (r - 2);
-		int rout = r * r;
-		for (int y = 0; y < s; y++) {
-			for (int x = 0; x < s; x++) {
-				int dx = 2 * x + 1 - s;
-				int dy = 2 * y + 1 - s;
-				int d = (dx * dx + dy * dy) / 4;
-				int a;
-				if (d >= rout) {
-					a = 0;
-				} else if (d >= rin) {
-					a = rimA;
-				} else {
-					a = fillA;
-				}
-				px[y * s + x] = (a << 24) | rgb;
-			}
-		}
-		return Image.createRGBImage(px, s, s, true);
-	}
-
 	private static int clamp(int v, int lo, int hi) {
+		if (hi < lo) {
+			return lo;
+		}
 		return v < lo ? lo : (v > hi ? hi : v);
 	}
 

@@ -1,36 +1,45 @@
-# PES 2012 (J2ME): Android uchun Bluetooth tuzatmasi va sensorli boshqaruv
+# PES 2012 (J2ME): Android uchun Bluetooth, gorizontal ekran va sensorli boshqaruv
 
 Samsung A13 va Tecno Spark 20C kabi telefonlarda J2ME Loader orqali o'ynash uchun.
 FPS o'yinning asl holatida qoldirilgan (55 ms/kadr, ~18 FPS), o'yin tezligi o'zgarmagan.
 
-## Sensorli boshqaruv
+## Gorizontal ekran (16:9)
 
-O'yin vaqtida ekranda tugmalar chiqadi (ekranga birinchi marta tekkanda paydo bo'ladi;
-faqat klaviaturadan foydalansangiz ko'rinmaydi):
+J2ME Loader'da o'yin sozlamalarini oching va quyidagilarni belgilang:
+
+1. **Ekran o'lchami (Resolution): 568 x 320** (16:9).
+2. **Ekran yo'nalishi (Orientation): Landscape**.
+3. **Masshtab (Scaling):** ekranga moslash.
+4. **Virtual klaviatura:** o'chirilgan.
+5. **Sensorli kiritish (Touch input):** yoqilgan.
+
+O'yin rasmi 240x320 o'lchamda va markazda turadi. Joystik chap panelda, tugmalar o'ng panelda bo'ladi,
+shuning uchun maydon va mini-xarita yopilmaydi. Boshqa o'lchamlar ham ishlaydi (masalan 640x360).
+O'lcham 240x320 qolsa, o'yin vertikal holatda ishlaydi va tugmalar o'yin ustida chiqadi.
+
+## Sensorli boshqaruv
 
 | Tugma | Vazifasi |
 |---|---|
-| Chapdagi joystik | Yugurish, 8 yo'nalish. Ekranning chap yarmida qayerga bossangiz, joystik o'sha yerda paydo bo'ladi |
-| **PAS** (ko'k) | 5 tugmasi: pas; ushlab tursangiz zarba; ikki marta tez bossangiz chuqur pas yoki to'p olish |
-| **ZARBA** (qizil) | 0 tugmasi: zarba ("Standard" boshqaruvda) yoki to'p olish |
-| **SPRINT** (sariq) | Bir bosish = tezlashish. Ushlab tursangiz tezlik saqlanib turadi. Endi yo'nalishni ikki marta bosish shart emas |
-| **\*** | O'yinchini almashtirish yoki chuqur pas |
-| **#** | Darvozabonni chaqirish |
+| Joystik (chapda) | Yugurish, 8 yo'nalish. Barmoq qo'yilgan joyda paydo bo'ladi |
+| **PASS** (ko'k) | 5 tugmasi: pas; ushlab tursangiz zarba; ikki marta tez bossangiz chuqur pas yoki to'p olish |
+| **SHOOT** (qizil) | 0 tugmasi: zarba ("Standard" boshqaruvda) yoki to'p olish |
+| **SPRINT** (sariq) | Bir bosish = tezlashish. Ushlab tursangiz tezlik saqlanadi |
+| **SWITCH** | O'yinchini almashtirish yoki chuqur pas (\*) |
+| **KEEPER** | Darvozabonni chaqirish (#) |
 | **II** | Pauza |
 
 Joystik va tugmani bir vaqtda bosish mumkin (multi-touch).
 
 Menyularda:
-- yuqoriga/pastga surish: tanlov o'zgaradi;
+- surish: tanlov o'zgaradi;
 - bosish: OK;
-- pastki chap burchak: chap soft-tugma (NEXT);
-- pastki o'ng burchak: o'ng soft-tugma (BACK).
+- **SELECT**: chap soft-tugma (NEXT);
+- **BACK**: o'ng soft-tugma.
 
-O'yindagi ko'rsatma oynalari **PAS** tugmasi bilan yopiladi.
+Vertikal rejimda SELECT va BACK pastki burchaklarda joylashgan.
 
-J2ME Loader sozlamalari (o'yin → Sozlamalar):
-- **Sensorli kiritish** (Touch input) yoqilgan bo'lsin.
-- Virtual klaviaturani o'chirib qo'ying (yoki ekrandan pastga joylashtiring). Aks holda u o'yin tugmalarini yopib qo'yadi.
+O'yindagi ko'rsatma oynalari **PASS** tugmasi bilan yopiladi.
 
 ## Bluetooth: nima o'zgardi
 

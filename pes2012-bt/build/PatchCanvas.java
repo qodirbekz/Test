@@ -9,7 +9,7 @@ import org.objectweb.asm.Opcodes;
 
 /**
  * Hooks the game canvas "b" up to TouchPad:
- *  - paint(g): TouchPad.frame(g) first, TouchPad.draw(b.i) before every return
+ *  - paint(g): TouchPad.frame(this, g) first, TouchPad.draw(b.i) before every return
  *  - adds pointerPressed/Dragged/Released(int,int) calling TouchPad.press/drag/release
  *
  * b.i is the game's current screen (63 = match). Nothing else in b changes.
@@ -43,8 +43,9 @@ public class PatchCanvas {
 					@Override
 					public void visitCode() {
 						super.visitCode();
+						super.visitVarInsn(Opcodes.ALOAD, 0);
 						super.visitVarInsn(Opcodes.ALOAD, 1);
-						super.visitMethodInsn(Opcodes.INVOKESTATIC, "TouchPad", "frame", "(" + G + ")V", false);
+						super.visitMethodInsn(Opcodes.INVOKESTATIC, "TouchPad", "frame", "(Lb;" + G + ")V", false);
 					}
 
 					@Override
