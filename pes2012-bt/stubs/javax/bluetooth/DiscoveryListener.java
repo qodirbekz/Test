@@ -1,0 +1,1 @@
+package javax.bluetooth; public interface DiscoveryListener { void deviceDiscovered(RemoteDevice d, DeviceClass c); void servicesDiscovered(int t, ServiceRecord[] r); void serviceSearchCompleted(int t, int r); void inquiryCompleted(int t); }
