@@ -1,0 +1,1 @@
+package javax.microedition.lcdui; public abstract class Canvas { protected void keyPressed(int k) {} protected void keyReleased(int k) {} protected void pointerPressed(int x, int y) {} protected void pointerReleased(int x, int y) {} protected void pointerDragged(int x, int y) {} }

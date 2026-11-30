@@ -1,7 +1,7 @@
 """Zip a J2ME jar with META-INF/MANIFEST.MF as the first entry.
 
-Adds Bluetooth permission lines to the manifest (used by real phones,
-ignored by J2ME Loader). Keeps MIDlet-Name and Vendor so save data stays.
+Adds Bluetooth permission lines (used by real phones, ignored by
+J2ME Loader) and turns on multi-touch for J2ME Loader. Keeps MIDlet-Name and Vendor so save data stays.
 
 Usage: python3 pack.py <dir> <out.jar>
 """
@@ -15,6 +15,9 @@ man = open(man_path, "rb").read().decode("latin-1").replace("\r\n", "\n").rstrip
 if "MIDlet-Permissions" not in man:
     man += ("\nMIDlet-Permissions-Opt: javax.microedition.io.Connector.bluetooth.client,"
             " javax.microedition.io.Connector.bluetooth.server")
+if "Nokia-UI-Enhancement" not in man:
+    # J2ME Loader reports each finger separately only with this line
+    man += "\nNokia-UI-Enhancement: EnableMultiPointTouchEvents"
 man = man.replace("\n", "\r\n") + "\r\n\r\n"
 
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:

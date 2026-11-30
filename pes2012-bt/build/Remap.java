@@ -35,7 +35,8 @@ public class Remap {
 		m.put("BtNet.apiClose()V", "a");
 		SimpleRemapper remapper = new SimpleRemapper(m);
 
-		String[][] files = {{"BtNet.class", "f.class"}, {"BtWatch.class", "BtWatch.class"}};
+		String[][] files = {{"BtNet.class", "f.class"}, {"BtWatch.class", "BtWatch.class"},
+				{"TouchPad.class", "TouchPad.class"}};
 		for (String[] f : files) {
 			ClassReader cr = new ClassReader(Files.readAllBytes(inDir.resolve(f[0])));
 			ClassWriter cw = new ClassWriter(0);
