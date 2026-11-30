@@ -1,0 +1,1 @@
+package javax.microedition.lcdui; public abstract class Canvas { public int getWidth() { return 0; } public int getHeight() { return 0; } protected void keyPressed(int k) {} protected void keyReleased(int k) {} }
