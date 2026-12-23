@@ -1,0 +1,7 @@
+-microedition
+-dontobfuscate
+-dontnote
+-dontwarn java.awt.**
+-optimizationpasses 2
+-optimizations !code/allocation/variable
+-keep public class LochinMIDlet
