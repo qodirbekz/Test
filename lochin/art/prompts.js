@@ -87,27 +87,49 @@ const GROUPS = [
 ]}
 ];
 const full = p => [p.text, STYLE, p.bg ? BG[p.bg] : "", NOTEXT, `Aspect ratio ${p.ratio}${p.ratio === "4:1" ? " (21:9 if 4:1 is not available)" : ""}, highest resolution.`].filter(Boolean).join("\n\n");
-// ---- one message for the Google Flow agent ----
-const refName = r => r.startsWith("ref/") ? `sketch "${r.slice(4).replace(/\..*/, "")}"` : `my approved ${r}`;
-const START = `You are the art director for my original 2D side-scrolling mobile game "Tungi Lochin" (Night Falcon): a courier swings between rooftops of a dark future Samarkand on a line of light. I will cut your images out and use them as game sprites, so technical precision matters more than beauty.
+// ---- one message with everything, for the Google Flow agent ----
+const refName = r => r.startsWith("ref/") ? `sketch ${r.slice(4).replace(/\..*/, "")}` : r;
+const WHO = {Q1: "hero", Q2: "hero", D1: "thug", D2: "thug", D3: "gunner", D4: "gunner", D5: "heavy", D6: "heavy", D7: "zulmat", D8: "zulmat"};
+const SCENE = "Wide story illustration for a game cutscene. The attached sketch shows the composition; the other attached images show the characters, keep them exactly the same. ";
+const SCENE_END = " Cinematic lighting, rich atmosphere, clear focal point. Keep the bottom third calm and dark, a dialogue box will cover it.";
+const short = p => {
+	const k = WHO[p.id];
+	if (k && p.ratio === "1:1") return `Use TEMPLATE CHARACTER. [WHO] = ${LOOK[k]}. ${EXTRA[k][1]}`;
+	if (k) return `Use TEMPLATE PARTS. [PIECE 3] = ${EXTRA[k][0]}. ${EXTRA[k][1]}`;
+	return p.text.startsWith(SCENE) ? "Use TEMPLATE SCENE. " + p.text.slice(SCENE.length, -SCENE_END.length) : p.text;
+};
+const allInOne = () => `You are the art director for my original 2D side-scrolling mobile game "Tungi Lochin" (Night Falcon): a courier swings between the rooftops of a dark future Samarkand on a line of light. I will cut your images out and use them as game sprites, so technical precision matters more than beauty. This one message contains the whole project: rules, templates and ${GROUPS.reduce((n, g) => n + g.items.length, 0)} image tasks.
 
-Working rules for the whole project:
-1. Use Nano Banana 3, images only, no video.
-2. Use my prompts word for word. Do not shorten, merge or "improve" them, and do not add scenery to isolated objects.
-3. Each task has a code such as Q1. Name every result with its code and variant: Q1-a, Q1-b, Q1-c, Q1-d. Put each group in its own collection.
-4. Make 4 variants for character tasks and 2 for the others.
-5. Attach exactly the reference images named in the task. "Sketch" means one of the files I uploaded. "My approved Q1" means the variant I chose.
-6. If a task needs an approved image that I have not chosen yet, stop and ask me.
-7. Before showing a result, check it: background is one flat colour with no shadow or gradient, separate pieces do not touch, nothing is cut off by the image edge, correct side view, no text. Redo it if it fails.
-8. When I ask for a fix, change only that and keep everything else identical.
+START NOW with task Q1 only: make 4 variants, then stop and wait until I choose one. After my choice do Q2 and B1, then stop again, because I test these three in the game first. Do the other tasks only when I write "continue", group by group.
 
-Confirm that you understood, list the sketches you can see, then wait for my first group of tasks.`;
-const batch = g => `Next group of tasks: "${g.key}". Follow the project rules. ${g.key === "sinov" ? "Do ONLY Q1 now, then stop and wait until I choose a variant. After that do Q2 and B1." : "Do them in order. Stop and wait for my choice after every task that later tasks refer to."}
+RULES
+1. Nano Banana 3, images only, no video.
+2. Follow every task text exactly. Do not shorten it, do not "improve" it, do not add scenery to isolated objects.
+3. Name each result with its code and variant (Q1-a, Q1-b) and keep each group in its own collection.
+4. Make 4 variants for tasks marked CHARACTER, 2 for the others.
+5. ATTACH lists the reference images. "sketch hero" is a file I uploaded to this project. A code such as Q1 means the variant of that task that I approved. If I have not approved it yet, stop and ask.
+6. Check every result before showing it: flat background with no shadow or gradient, separate pieces do not touch, nothing is cut off by the edge, exact side view where asked, no text. Redo it if it fails.
+7. When I ask for a fix, change only that and keep everything else identical.
+8. Highest resolution. If the ratio 4:1 is not available, use 21:9.
 
-Shared text, add it to the end of every prompt below:
+ADD TO EVERY PROMPT
 ${STYLE} ${NOTEXT}
 
-${Object.keys(BG).filter(k => g.items.some(p => p.bg === k)).map(k => `Background ${k === "m" ? "MAGENTA" : "GREEN"}, add it where the task says so:\n${BG[k]}`).join("\n\n")}
+BACKGROUNDS (add the one named in the task)
+MAGENTA: ${BG.m.replace("BACKGROUND: ", "")}
+GREEN: ${BG.g.replace("BACKGROUND: ", "")}
+FULL: the picture fills the whole frame as described.
 
-${g.items.map(p => `=== ${p.id} ===\nAspect ratio: ${p.ratio}${p.ratio === "4:1" ? " (21:9 if not available)" : ""}. Background: ${p.bg ? p.bg === "m" ? "MAGENTA" : "GREEN" : "as described"}. Attach: ${p.refs.map(refName).join(", ")}.\nPrompt: ${p.text}`).join("\n\n")}`;
-if (typeof module !== "undefined") module.exports = {GROUPS, full, batch, START};
+TEMPLATE CHARACTER
+Full-body character design of [WHO]. Exact side profile facing RIGHT, standing relaxed, arms hanging slightly away from the body, legs slightly apart, both feet flat. The whole figure is visible with space around it, one character only. The attached sketch shows the present in-game figure: keep its colours and side view, but redesign it with much better, professional art. If Q1 is attached too, match its art style but do not copy the hero's design.
+
+TEMPLATE PARTS
+${parts("hero").replace(EXTRA.hero[0], "[PIECE 3]").replace(" " + EXTRA.hero[1], "")}
+
+TEMPLATE SCENE
+${SCENE}[SCENE]${SCENE_END}
+
+${GROUPS.map(g => `##### GROUP: ${g.key.toUpperCase()}\n\n` + g.items.map(p => `${p.id}${WHO[p.id] && p.ratio === "1:1" || /^P|^D10$/.test(p.id) ? " (CHARACTER)" : ""} | ratio ${p.ratio} | background ${p.bg ? p.bg === "m" ? "MAGENTA" : "GREEN" : "FULL"} | ATTACH: ${p.refs.map(refName).join(", ")}\n${short(p)}`).join("\n\n")).join("\n\n")}
+
+Now confirm in one line which sketches you can see, and make Q1.`;
+if (typeof module !== "undefined") module.exports = {GROUPS, full, allInOne};
