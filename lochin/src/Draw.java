@@ -8,147 +8,112 @@ final class Draw {
 			{0x070B1E, 0x24366E, 0x1A2650, 0x131B3C, 0x222B4E, 0x35E8D8}, {0x140A26, 0x7A3A5C, 0x40234F, 0x2A173A, 0x3A2748, 0xFFB03A},
 			{0x041418, 0x1F6A6E, 0x12444C, 0x0C2E36, 0x1D3A44, 0x7FF6A0}, {0x0A1014, 0x4A6A5A, 0x26403A, 0x182A28, 0x2C3A3C, 0xFFD24A},
 			{0x12040C, 0x7A1A30, 0x3E1024, 0x260A18, 0x2E1626, 0xFF4A6A}};
-	static Image sky, far, near, glowT, glowY, glowV;
+	// wall materials of a chapter: 0 = panels, 2 = rusty metal; light of the chapter for each (128 = unchanged)
+	private static final int[][] WALL = {{0, 0x96A0C0, 0, 0xA08CB4}, {0, 0xC08C90, 2, 0xB48C78}, {0, 0x7CB4B0, 2, 0x6EA0A0}, {2, 0x90A890, 0, 0x90B4A0}, {0, 0xB47080, 2, 0xA05A64}};
+	static final float TILE = 88, EDGE = 13; // two windows; height of the roof edge
+	static Image sky, far, near, glowT, glowY, glowV, edge, side, under, fog;
+	private static final Image[] wall = new Image[2], lit = new Image[2];
 	static int built = -1, bw, bh;
-	static float farW, nearW;
+	private static int tile;
 
 	static void prepare(int ch, int lights) {
 		int id = ch * 16 + lights;
 		if (built == id && bw == Gfx.W && bh == Gfx.H) return;
-		sky = far = near = null;
+		sky = far = near = edge = null;
+		wall[0] = wall[1] = lit[0] = lit[1] = null;
+		Art.free();
+		Art.size();
 		built = id;
 		bw = Gfx.W;
 		bh = Gfx.H;
 		int[] p = PAL[ch];
-		Graphics old = Gfx.g;
-		float ocx = Gfx.cx, ocy = Gfx.cy;
-		int oW = Gfx.W, oH = Gfx.H;
-		// sky
-		sky = Image.createImage(Gfx.W, Gfx.H);
-		Graphics g = sky.getGraphics();
-		Gfx.g = g;
-		for (int y = 0; y < Gfx.H; y++) {
-			g.setColor(Gfx.mix(p[0], p[1], (float) y / Gfx.H * 1.15f));
-			g.drawLine(0, y, Gfx.W, y);
+		// sky: covers the screen, the moon stays visible
+		Image m = Art.load("k" + ch + ".jpg");
+		int iw = m.getWidth(), ih = m.getHeight();
+		float q = Math.max((float) bw / iw, (float) bh / ih);
+		float sw = bw / q, sh = bh / q;
+		sky = Image.createRGBImage(Art.scale(m, (iw - sw) * 0.92f, (ih - sh) / 2, sw, sh, bw, bh), bw, bh, false);
+		far = strip("f0.png", 430, Gfx.mix(p[2], p[1], 0.25f), Gfx.mix(p[1], 0xFFFFFF, 0.1f), lights, 0.35f);
+		near = strip(ch == 3 ? "f2.png" : "f1.png", 470, Gfx.mix(p[3], 0, 0.45f), Gfx.mix(p[3], p[1], 0.62f), lights, 0.75f);
+		tile = Gfx.S(TILE / 2) * 2;
+		for (int i = 0; i < 2; i++) {
+			int k = WALL[ch][i * 2], c = WALL[ch][i * 2 + 1];
+			if (i == 1 && k == WALL[ch][0] && c == WALL[ch][1]) break;
+			wall[i] = tint("w" + k + ".jpg", tile, tile, c);
+			lit[i] = tint("w" + (k + 1) + ".jpg", tile, tile, Gfx.mix(c, 0xA0A0A0, 0.5f));
 		}
-		java.util.Random r = new java.util.Random(7 + ch);
-		for (int i = 0; i < 90; i++) {
-			int s = Gfx.S(r.nextInt(5) == 0 ? 1 : 0.4f);
-			g.setColor(Gfx.mix(0xFFFFFF, p[1], 0.2f + r.nextFloat() * 0.6f));
-			g.fillRect(r.nextInt(Gfx.W), r.nextInt(Gfx.H * 6 / 10), s, s);
-		}
-		int m = Gfx.S(17), mx = Gfx.W * 7 / 10, my = Gfx.H / 5;
-		int moon = ch == 4 ? 0xFF8A7A : ch == 1 ? 0xFFD9A0 : 0xE8F0FF;
-		for (int i = 5; i > 0; i--) {
-			g.setColor(Gfx.mix(Gfx.mix(p[0], p[1], 0.3f), moon, 0.05f * (6 - i)));
-			g.fillArc(mx - m - i * m / 4, my - m - i * m / 4, 2 * m + i * m / 2, 2 * m + i * m / 2, 0, 360);
-		}
-		g.setColor(moon);
-		g.fillArc(mx - m, my - m, 2 * m, 2 * m, 0, 360);
-		g.setColor(Gfx.mix(moon, p[1], 0.25f));
-		g.fillArc(mx - m / 2, my - m / 2, m / 2, m / 2, 0, 360);
-		g.fillArc(mx + m / 5, my + m / 6, m / 3, m / 3, 0, 360);
-		for (int i = 0; i < 7; i++) { // clouds
-			int cxx = r.nextInt(Gfx.W), cy = Gfx.H / 6 + r.nextInt(Gfx.H / 2);
-			g.setColor(Gfx.mix(Gfx.mix(p[0], p[1], (float) cy / Gfx.H * 1.15f), 0xFFFFFF, 0.05f));
-			for (int j = 0; j < 4; j++) {
-				int cw = Gfx.S(30 + r.nextInt(30));
-				g.fillArc(cxx + j * cw / 3, cy + r.nextInt(6) - 3, cw, Gfx.S(5), 0, 360);
-			}
-		}
-		farW = Gfx.vw > 480 ? Gfx.vw + 60 : 480;
-		nearW = Gfx.vw > 560 ? Gfx.vw + 80 : 560;
-		far = strip(ch, farW, 120, p[2], 11 + ch, lights, p[5], true);
-		near = strip(ch, nearW, 130, p[3], 31 + ch, lights, p[5], false);
+		edge = tint("edge.jpg", Gfx.S(EDGE * 440 / 64), Gfx.S(EDGE), Gfx.mix(WALL[ch][1], 0x606468, 0.5f));
+		side = ramp(Gfx.S(12), 64, 0, 0xB0, true);
+		under = ramp(64, Gfx.S(9), 0xA0, 0, false);
+		fog = ramp(64, Gfx.S(70), 0, 0xE0, false);
 		if (glowT == null || glowT.getWidth() != Gfx.S(26) * 2) {
 			glowT = Gfx.disc(Gfx.S(26), 0x35E8D8, 0x90, 0, true);
 			glowY = Gfx.disc(Gfx.S(26), 0xFFC24A, 0xA0, 0, true);
 			glowV = Gfx.disc(Gfx.S(26), 0x9A4BFF, 0xA0, 0, true);
 		}
-		Gfx.g = old;
-		Gfx.cx = ocx;
-		Gfx.cy = ocy;
-		Gfx.W = oW;
-		Gfx.H = oH;
 	}
 
-	/** One repeating skyline layer with a transparent sky. */
-	private static Image strip(int ch, float w, float h, int c, int seed, int lights, int acc, boolean dist) {
-		int iw = (int) (w * Gfx.z), ih = (int) (h * Gfx.z);
-		Image m = Image.createImage(iw, ih);
-		Graphics g = m.getGraphics();
-		Gfx.g = g;
-		Gfx.cx = Gfx.cy = 0;
-		int sW = Gfx.W, sH = Gfx.H;
-		Gfx.W = iw;
-		Gfx.H = ih;
-		int key = 0xFF00FF;
-		g.setColor(key);
-		g.fillRect(0, 0, iw, ih);
-		java.util.Random r = new java.util.Random(seed);
-		float x = 0;
-		int lt = Gfx.mix(c, 0xFFFFFF, 0.09f);
-		while (x < w) {
-			int k = r.nextInt(10);
-			float bw2 = 22 + r.nextInt(30), top = 30 + r.nextInt(55);
-			if (x + bw2 > w) bw2 = w - x;
-			if (k < 2 && x + 46 < w) { // dome on a drum
-				bw2 = 46;
-				top = 56;
-				int dc = Gfx.mix(c, 0x2FB8C8, dist ? 0.28f : 0.2f);
-				Gfx.rect(x, top + 20, bw2, h, c);
-				Gfx.rect(x + 7, top + 4, 32, 20, lt);
-				Gfx.dome(x + 23, top + 6, 19, 26, dc);
-				Gfx.dome(x + 19, top + 4, 8, 20, Gfx.mix(dc, 0xFFFFFF, 0.12f));
-				Gfx.rect(x + 22.4f, top - 27, 1.2f, 8, dc);
-				Gfx.dome(x + 23, top + 52, 9, 22, Gfx.mix(c, 0, 0.35f));
-				Gfx.rect(x + 14, top + 52, 18, 40, Gfx.mix(c, 0, 0.35f));
-			} else if (k == 2) { // minaret
-				bw2 = 13;
-				top = 14;
-				Gfx.quad(x + 3.5f, top + 8, x + 9.5f, top + 8, x + 12, h, x + 1, h, c);
-				Gfx.rect(x + 1.5f, top + 6, 10, 4, lt);
-				Gfx.dome(x + 6.5f, top + 7, 4, 8, Gfx.mix(c, 0x2FB8C8, 0.3f));
-				for (int i = 0; i < 3; i++) Gfx.rect(x + 3, top + 26 + i * 22, 7.5f, 2, Gfx.mix(c, 0x2FB8C8, 0.22f));
-			} else {
-				Gfx.rect(x, top, bw2, h, c);
-				Gfx.rect(x, top, 1.4f, h, lt);
-				if (k == 3) Gfx.rect(x + bw2 / 2, top - 16, 1, 16, c);
-				if (k == 4) Gfx.tri(x, top, x + bw2, top, x + bw2 / 2, top - 14, c);
-				for (float wy = top + 6; wy < h - 6; wy += 8) {
-					for (float wx = x + 4; wx < x + bw2 - 4; wx += 7) {
-						int q = r.nextInt(100);
-						if (q < 5 + lights * 13) Gfx.rect(wx, wy, 2.6f, 3.4f, Gfx.mix(c, q % 7 == 0 ? acc : 0xFFD98A, dist ? 0.45f : 0.6f));
-					}
-				}
-			}
-			x += bw2 + (r.nextInt(3) == 0 ? 3 : 0);
+	/** Black, from one transparency to another. */
+	private static Image ramp(int w, int h, int a0, int a1, boolean across) {
+		int[] px = new int[w * h];
+		for (int i = 0; i < px.length; i++) {
+			int k = across ? i % w : i / w, n = across ? w : h;
+			px[i] = a0 + (a1 - a0) * k / n << 24 | 0x04060C;
 		}
-		Gfx.W = sW;
-		Gfx.H = sH;
-		return Gfx.keyed(m, key);
+		return Image.createRGBImage(px, w, h, true);
 	}
 
+	/** Scaled picture in the light of the chapter. */
+	private static Image tint(String n, int w, int h, int c) {
+		Image m = Art.load(n);
+		int[] px = Art.scale(m, 0, 0, m.getWidth(), m.getHeight(), w, h);
+		int r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255;
+		for (int i = 0; i < px.length; i++) {
+			int q = px[i], R = (q >> 16 & 255) * r >> 7, G = (q >> 8 & 255) * g >> 7, B = (q & 255) * b >> 7;
+			px[i] = (R > 255 ? 255 : R) << 16 | (G > 255 ? 255 : G) << 8 | (B > 255 ? 255 : B);
+		}
+		return Image.createRGBImage(px, w, h, false);
+	}
+
+	/** A skyline layer: the picture holds shades, here they get the colours of the chapter. */
+	private static Image strip(String n, float w, int dark, int light, int lights, float glow) {
+		Image m = Art.load(n);
+		int iw = (int) (w * Gfx.z), ih = iw * m.getHeight() / m.getWidth();
+		int[] px = Art.scale(m, 0, 0, m.getWidth(), m.getHeight(), iw, ih);
+		int[] ramp = new int[256];
+		for (int i = 0; i < 256; i++) {
+			ramp[i] = Gfx.mix(dark, light, i / 255f);
+			if (i > 225) ramp[i] = Gfx.mix(ramp[i], 0xFFD98A, glow * (0.25f + lights * 0.15f) * (i - 225) / 30f);
+		}
+		for (int i = 0; i < px.length; i++) px[i] = px[i] & 0xFF000000 | ramp[px[i] & 255];
+		return Image.createRGBImage(px, iw, ih, true);
+	}
+
+	/** Every second copy is mirrored, so the ends always meet. */
 	private static void layer(Image im, float par, float camX, int y) {
-		int w = im.getWidth();
-		int o = (int) (camX * par * Gfx.z) % w;
-		if (o < 0) o += w;
-		for (int x = -o; x < Gfx.W; x += w) Gfx.g.drawImage(im, x, y, 20);
+		int w = im.getWidth(), h = im.getHeight(), o = (int) (camX * par * Gfx.z) % (w * 2);
+		if (o < 0) o += w * 2;
+		boolean flip = false;
+		for (int x = -o; x < Gfx.W; x += w, flip = !flip) {
+			if (x + w <= 0) continue;
+			if (flip) Gfx.g.drawRegion(im, 0, 0, w, h, 2, x, y, 20);
+			else Gfx.g.drawImage(im, x, y, 20);
+		}
 	}
 
 	static void backdrop(int ch, float camX, float camY) {
 		Graphics g = Gfx.g;
 		g.drawImage(sky, 0, 0, 20);
-		int lift = (int) ((-camY - Gfx.vh * 0.5f) * 0.12f * Gfx.z);
-		int fy = Gfx.H - far.getHeight() - Gfx.S(38) + lift;
+		int lift = (int) ((-camY - Gfx.vh * 0.9f) * 0.07f * Gfx.z);
+		int fy = Gfx.H - far.getHeight() - Gfx.S(28) + lift;
 		layer(far, 0.12f, camX, fy);
-		int ny = Gfx.H - near.getHeight() + Gfx.S(2) + lift * 2;
+		int ny = Gfx.H - near.getHeight() + Gfx.S(6) + lift * 2;
 		int fb = fy + far.getHeight();
-		g.setColor(PAL[ch][2]);
+		g.setColor(Gfx.mix(PAL[ch][2], PAL[ch][1], 0.25f));
 		if (fb < Gfx.H) g.fillRect(0, fb, Gfx.W, Gfx.H - fb);
 		layer(near, 0.3f, camX, ny);
 		int nb = ny + near.getHeight();
-		g.setColor(PAL[ch][3]);
+		g.setColor(Gfx.mix(PAL[ch][3], 0, 0.45f));
 		if (nb < Gfx.H) g.fillRect(0, nb, Gfx.W, Gfx.H - nb);
 	}
 
@@ -177,10 +142,8 @@ final class Draw {
 		for (int i = 0; i < w.na; i++) if (vis(w.ax[i], 40)) anchor(w, i, p);
 		for (int i = 0; i < w.nsh; i++) {
 			if (!w.got[i] && vis(w.hx[i], 10)) {
-				float b = (float) Math.sin(w.time * 0.12 + i) * 1.6f, s = 1.6f + abs((float) Math.sin(w.time * 0.09 + i * 0.7)) * 2;
-				float x = w.hx[i], y = w.hy[i] + b;
-				Gfx.quad(x, y - 5, x + s, y, x, y + 5, x - s, y, 0x2FC8E8);
-				Gfx.tri(x, y - 5, x - s, y, x, y, 0xC8FBFF);
+				float b = (float) Math.sin(w.time * 0.12 + i) * 1.6f;
+				Art.spr(Atlas.SHARD, w.hx[i], w.hy[i] + b, 0, 1, (w.time + i * 5) % 60 < 3 ? Art.WHITE : 0);
 			}
 		}
 		for (int i = 0; i < 8; i++) {
@@ -204,8 +167,7 @@ final class Draw {
 				Gfx.tri(x - 9, y, x + 9, y, x + (w.bvx[i] > 0 ? 6 : -6), y - 17, 0x8A4BFF);
 				Gfx.tri(x - 5, y, x + 5, y, x + (w.bvx[i] > 0 ? 3 : -3), y - 10, 0xE0C8FF);
 			} else if (w.bt[i] == 1) {
-				Gfx.circ(x, y, 4.4f, 0x20242E);
-				Gfx.circ(x, y, 2, (w.time & 2) == 0 ? 0xFF4A2A : 0xFFD24A);
+				Art.spr(Atlas.BOMB, x, y, w.time * 0.3f, 1, (w.time & 4) == 0 ? Art.RED : 0);
 			} else {
 				glow(glowV, x, y);
 				Gfx.circ(x, y, 3, 0xE0A8FF);
@@ -245,90 +207,73 @@ final class Draw {
 
 	private static void building(World w, int i, int[] p) {
 		float x = w.sx[i], y = w.sy[i], bw2 = w.sw[i];
-		int seed = i * 7919 + w.ch * 31;
-		int base = Gfx.mix(p[4], (seed & 4) == 0 ? p[1] : 0x101828, (seed % 5) * 0.06f);
-		int dark = Gfx.mix(base, 0, 0.3f), light = Gfx.mix(base, 0xFFFFFF, 0.12f);
-		Gfx.rect(x, y, bw2, 0 - y, base);
-		Gfx.rect(x + bw2 - 9, y, 9, 0 - y, dark);
-		Gfx.rect(x, y, 2, 0 - y, light);
+		int seed = i * 7919 + w.ch * 31, k = wall[1] != null && (i * 5 + w.ch) % 3 == 0 ? 1 : 0;
 		float gl = w.glow[i];
-		// frieze of tiles under the roof edge
-		int tile = Gfx.mix(Gfx.mix(base, 0x2FA8C0, 0.35f), p[5], 0.25f * gl);
-		Gfx.rect(x, y + 8, bw2, 9, Gfx.mix(base, 0, 0.2f));
-		int n0 = (int) ((Gfx.cx - x) / 12) - 1, n1 = (int) ((Gfx.cx + Gfx.vw - x) / 12) + 1;
-		if (n0 < 0) n0 = 0;
-		for (int k = n0; k <= n1 && k * 12 + 12 < bw2; k++) {
-			float tx = x + 6 + k * 12;
-			Gfx.quad(tx, y + 9, tx + 4, y + 12.5f, tx, y + 16, tx - 4, y + 12.5f, tile);
-		}
-		// windows with pointed arches
-		int rows = (int) ((-y - 40) / 25) + 1, cols = (int) ((bw2 - 22) / 21);
-		int c0 = (int) ((Gfx.cx - x - 30) / 21);
-		if (c0 < 0) c0 = 0;
-		int off = Gfx.mix(base, 0x04060C, 0.5f);
-		for (int c = c0; c < cols; c++) {
-			float wx = x + 13 + c * 21;
-			if (wx > Gfx.cx + Gfx.vw) break;
-			for (int r = 0; r < rows; r++) {
-				float wy = y + 28 + r * 25;
-				if (wy > Gfx.cy + Gfx.vh || wy > -14) break;
-				int h = (seed + c * 57 + r * 131) * 40503 >> 5 & 127;
-				int col = off;
-				if (h < 9) col = Gfx.mix(off, 0xFFD98A, 0.35f);
-				if (gl > 0 && h < 84 * gl) col = h % 9 == 0 ? Gfx.mix(p[5], 0xFFFFFF, 0.3f) : h % 3 == 0 ? 0xFFE9B0 : 0xF0B85A;
-				Gfx.rect(wx, wy, 9, 11, col);
-				Gfx.tri(wx, wy, wx + 9, wy, wx + 4.5f, wy - 5, col);
-				Gfx.rect(wx + 4, wy - 2, 0.7f, 13, base);
-				Gfx.rect(wx - 1, wy + 11, 11, 1.4f, light);
-			}
-		}
+		Graphics g = Gfx.g;
 		// roof furniture behind the action
 		int f = seed & 3;
-		float fx2 = x + bw2 * (0.2f + (seed >> 3 & 3) * 0.16f);
-		if (f == 0) {
-			Gfx.rect(fx2, y - 34, 1.4f, 34, dark);
-			Gfx.rect(fx2 - 6, y - 26, 13, 1, dark);
-			Gfx.circ(fx2 + 0.7f, y - 35, 1.8f, (w.time + seed & 31) < 16 ? 0xFF4A4A : 0x5A1A1A);
-		} else if (f == 1) {
-			Gfx.rect(fx2, y - 6, 2, 6, dark);
-			Gfx.rect(fx2 + 18, y - 6, 2, 6, dark);
-			Gfx.rect(fx2 - 2, y - 24, 24, 18, dark);
-			Gfx.tri(fx2 - 3, y - 24, fx2 + 23, y - 24, fx2 + 10, y - 31, base);
-		} else if (f == 2) {
-			Gfx.dome(fx2 + 10, y, 15, 19, Gfx.mix(base, 0x2FA8C0, 0.3f));
-			Gfx.dome(fx2 + 7, y, 5, 14, Gfx.mix(base, 0x7FD8E8, 0.35f));
-			Gfx.rect(fx2 + 9.5f, y - 25, 1.2f, 7, light);
-		} else {
-			Gfx.rect(fx2, y - 11, 18, 11, dark);
-			Gfx.rect(fx2 + 3, y - 9, 12, 1.4f, light);
-			Gfx.rect(fx2 + 3, y - 6, 12, 1.4f, light);
+		float fx2 = x + bw2 * (0.24f + (seed >> 3 & 3) * 0.16f);
+		if (f == 1) Art.spr(Atlas.TANK, fx2, y + 1, 0, 1, Art.FAR);
+		else if (f == 2) Art.spr(Atlas.DOME, fx2, y + 1, 0, 1, Art.FAR);
+		else {
+			int dark = Gfx.mix(p[4], 0, 0.45f), n = f == 0 ? 1 : 2;
+			for (int q = 0; q < n; q++) {
+				float ax = fx2 + q * 14, top = y - 46 + q * 15;
+				Gfx.rect(ax, top, 1.6f, y - top, dark);
+				Gfx.rect(ax - 6, top + 8, 13, 1.2f, dark);
+				Gfx.rect(ax - 4, top + 13, 9, 1.2f, dark);
+				Gfx.circ(ax + 0.8f, top - 1, 1.8f, (w.time + seed + q * 9 & 31) < 16 ? 0xFF4A4A : 0x5A1A1A);
+			}
 		}
-		Gfx.rect(x - 3, y, bw2 + 6, 5, light);
-		Gfx.rect(x - 3, y, bw2 + 6, 1.4f, Gfx.mix(light, gl > 0.1f ? p[5] : 0xFFFFFF, 0.25f + gl * 0.5f));
-		Gfx.rect(x - 3, y + 5, bw2 + 6, 1.6f, dark);
+		int x0 = Gfx.X(x), x1 = Gfx.X(x + bw2), y0 = Gfx.Y(y + EDGE - 1), y1 = Gfx.Y(-6);
+		int l = Math.max(x0, 0), r = Math.min(x1, Gfx.W), t = Math.max(y0, 0), b = Math.min(y1, Gfx.H);
+		if (r > l && b > t) {
+			g.setClip(l, t, r - l, b - t);
+			Image a = wall[k], on = lit[k];
+			int half = tile / 2, c0 = (l - x0) / half, r0 = (t - y0) / half;
+			for (int yy = y0 + r0 / 2 * tile; yy < b; yy += tile) {
+				for (int xx = x0 + c0 / 2 * tile; xx < r; xx += tile) g.drawImage(a, xx, yy, 20);
+			}
+			for (int c = c0; x0 + c * half < r; c++) {
+				for (int q = r0; y0 + q * half < b; q++) {
+					int h = (seed + c * 57 + q * 131) * 40503 >> 5 & 127;
+					if (h < 8 || h < 88 * gl) g.drawRegion(on, (c & 1) * half, (q & 1) * half, half, half, 0, x0 + c * half, y0 + q * half, 20);
+				}
+			}
+			for (int xx = l; xx < r; xx += 64) g.drawImage(under, xx, y0, 20);
+			for (int yy = t; yy < b; yy += 64) g.drawImage(side, x1 - side.getWidth(), yy, 20);
+			for (int xx = l; xx < r; xx += 64) g.drawImage(fog, xx, y1 - fog.getHeight(), 20);
+		}
+		// roof edge with its tiles
+		x0 = Gfx.X(x - 3);
+		x1 = Gfx.X(x + bw2 + 3);
+		y0 = Gfx.Y(y);
+		l = Math.max(x0, 0);
+		r = Math.min(x1, Gfx.W);
+		if (r > l) {
+			int ew = edge.getWidth();
+			g.setClip(l, 0, r - l, Gfx.H);
+			for (int xx = x0 - (seed & 63) * ew / 64; xx < r; xx += ew) if (xx + ew > l) g.drawImage(edge, xx, y0, 20);
+			g.setClip(0, 0, Gfx.W, Gfx.H);
+			int e = edge.getHeight();
+			g.setColor(0x05070C);
+			g.fillRect(l, y0 + e - 1, r - l, 1);
+			if (x0 >= 0) g.fillRect(x0, y0, 1, e);
+			if (x1 <= Gfx.W) g.fillRect(x1 - 1, y0, 1, e);
+			Gfx.rect(x - 3, y - 0.4f, bw2 + 6, 1.3f, Gfx.mix(0xC8D0DC, p[5], gl));
+		}
+		g.setClip(0, 0, Gfx.W, Gfx.H);
 	}
 
 	private static void crate(World w, int i, int[] p) {
 		float x = w.sx[i], y = w.sy[i], a = w.sw[i], h = w.sh[i];
-		int c = Gfx.mix(p[4], 0xFFFFFF, 0.16f);
 		if (w.sk[i] == 2) { // walkway on cables
-			Gfx.line(x + 4, y, x + a / 2, y - 60, 0x5A6478);
-			Gfx.line(x + a - 4, y, x + a / 2, y - 60, 0x5A6478);
-			Gfx.rect(x, y, a, h, Gfx.mix(c, 0, 0.25f));
-			for (float s = x + 2; s < x + a - 6; s += 12) Gfx.quad(s, y + h, s + 4, y + h, s + 9, y + 1, s + 5, y + 1, 0xE0A830);
-			Gfx.rect(x, y, a, 1.6f, 0xC8D0E0);
+			Gfx.limb(x + 4, y, x + a / 2, y - 60, 0.5f, 0.5f, 0x3A4252);
+			Gfx.limb(x + a - 4, y, x + a / 2, y - 60, 0.5f, 0.5f, 0x3A4252);
+			Gfx.g.drawImage(Art.box(Atlas.BEAM, Gfx.S(a + 4), Gfx.S(14)), Gfx.X(x - 2), Gfx.Y(y - 1), 20);
 			return;
 		}
-		Gfx.rect(x, y, a, h, c);
-		Gfx.rect(x + a - 4, y, 4, h, Gfx.mix(c, 0, 0.35f));
-		Gfx.rect(x - 1, y, a + 2, 3, Gfx.mix(c, 0xFFFFFF, 0.22f));
-		float r = Math.min(a, h) * 0.32f;
-		Gfx.circ(x + a / 2 - 1, y + h / 2 + 1, r, Gfx.mix(c, 0, 0.55f));
-		float an = w.time * 0.2f;
-		for (int k = 0; k < 3; k++) {
-			float q = an + k * 2.094f;
-			Gfx.limb(x + a / 2 - 1, y + h / 2 + 1, x + a / 2 - 1 + (float) Math.cos(q) * r * 0.8f, y + h / 2 + 1 + (float) Math.sin(q) * r * 0.8f, 0.8f, 1.5f, Gfx.mix(c, 0xFFFFFF, 0.1f));
-		}
+		Gfx.g.drawImage(Art.box(Atlas.AC, Gfx.S(a + 2), Gfx.S(h + 1)), Gfx.X(x - 1), Gfx.Y(y - 0.5f), 20);
 	}
 
 	private static void anchor(World w, int i, int[] p) {
@@ -336,13 +281,8 @@ final class Draw {
 		boolean on = w.target == i || w.anchor == i;
 		if (w.amp[i] > 0) Gfx.rect(w.abase[i] - w.amp[i] - 8, y - 15, w.amp[i] * 2 + 16, 2, 0x5A6478);
 		glow(on ? glowT : glowY, x, y + b);
-		// a lantern held by a small balloon
-		Gfx.ell(x, y - 17 + b, 9, 7.5f, Gfx.mix(p[4], 0xFFFFFF, 0.14f));
-		Gfx.ell(x - 2.5f, y - 19.5f + b, 4, 3, Gfx.mix(p[4], 0xFFFFFF, 0.32f));
-		Gfx.line(x - 4, y - 11 + b, x - 2, y - 5 + b, 0x8C93A8);
-		Gfx.line(x + 4, y - 11 + b, x + 2, y - 5 + b, 0x8C93A8);
-		Gfx.quad(x, y - 6 + b, x + 5, y + b, x, y + 6 + b, x - 5, y + b, on ? 0x35E8D8 : 0xFFC24A);
-		Gfx.quad(x, y - 3 + b, x + 2.4f, y + b, x, y + 3 + b, x - 2.4f, y + b, 0xFFFFFF);
+		Art.spr(Atlas.LANTERN, x, y + b, 0, 1, 0);
+		if (on) Gfx.quad(x, y - 5 + b, x + 3.6f, y + b, x, y + 5 + b, x - 3.6f, y + b, 0xB8FFF8);
 		if (w.target == i) {
 			float s = 11 + (float) Math.sin(w.time * 0.3) * 1.5f;
 			for (int k = 0; k < 4; k++) {
@@ -355,11 +295,8 @@ final class Draw {
 
 	private static void lamp(World w, int i) {
 		float x = w.cxs[i], y = w.cys[i];
-		if (w.con[i]) glow(glowT, x, y - 42);
-		Gfx.rect(x - 1.2f, y - 38, 2.4f, 38, 0x5A6478);
-		Gfx.rect(x - 4, y - 3, 8, 3, 0x5A6478);
-		Gfx.quad(x, y - 49, x + 5, y - 42, x, y - 35, x - 5, y - 42, w.con[i] ? 0x35E8D8 : 0x3A4458);
-		if (w.con[i]) Gfx.quad(x, y - 45, x + 2, y - 42, x, y - 39, x - 2, y - 42, 0xFFFFFF);
+		if (w.con[i]) glow(glowT, x, y - 38);
+		Art.spr(Atlas.LAMP, x, y + 0.5f, 0, 1, w.con[i] ? 0 : Art.FAR);
 	}
 
 	private static void exit(World w) {
@@ -381,30 +318,23 @@ final class Draw {
 		float sh = w.ot[i] > 0 ? (w.ot[i] & 1) * 3 - 1.5f : 0;
 		if (w.ch == 1) { // captive in a light cage
 			boolean free = w.ohp[i] <= 0;
-			float[] ps = free ? Fig.pose(0, 2.8f, 2.9f + 0.2f * (float) Math.sin(w.time * 0.3), 2.7f, 3, 0.15f, 0.1f, -0.15f, -0.2f, 0)
-					: Fig.pose(0.2f, 0.4f, 1.6f, 0.3f, 1.5f, 0.3f, 0, -0.2f, -0.4f, 0);
-			Fig.draw(Fig.CIVIL, x, y - (free ? abs((float) Math.sin(w.time * 0.2)) * 5 : 0), w.x > x ? 1 : -1, ps, 0.95f, true, 0);
+			float hop = free ? abs((float) Math.sin(w.time * 0.2)) * 5 : 0;
+			Art.spr(free ? Atlas.HAPPY : Atlas.SCARED, x, y - hop, 0, w.x > x ? 1 : -1, 0);
 			if (!free) {
-				glow(glowV, x, y - 18);
-				for (int k = -3; k <= 3; k++) Gfx.rect(x + k * 6 - 0.6f + sh, y - 42, 1.4f, 42, 0x9A6BFF);
-				Gfx.rect(x - 20 + sh, y - 44, 41, 3, 0x5A3A9A);
-				Gfx.rect(x - 20 + sh, y - 2, 41, 2, 0x5A3A9A);
+				glow(glowV, x, y - 22);
+				Art.spr(Atlas.CAGE, x + sh, y + 1, 0, 1, w.ot[i] > 4 ? Art.WHITE : 0);
 			}
 			return;
 		}
 		boolean dead = w.ohp[i] <= 0;
-		Gfx.rect(x - 17 + sh, y - 26, 34, 26, dead ? 0x20242A : 0x3A4450);
-		Gfx.rect(x - 19 + sh, y - 29, 38, 4, dead ? 0x2A3036 : 0x5A6676);
-		Gfx.rect(x - 4 + sh, y - 44, 8, 15, dead ? 0x20242A : 0x4A5462);
+		Art.spr(dead ? Atlas.BROKEN : Atlas.GENER, x + sh, y + 1, 0, 1, w.ot[i] > 4 ? Art.WHITE : 0);
 		if (dead) {
 			if (w.time % 9 == i) w.spark(x, y - 30, 1, 0xFF8A3A);
 			return;
 		}
-		float g = 0.5f + 0.5f * (float) Math.sin(w.time * 0.25);
-		glow(glowV, x, y - 48);
-		Gfx.circ(x + sh, y - 48, 7, 0x2A1450);
-		Gfx.circ(x + sh, y - 48, 4 + g * 2, 0xB87AFF);
-		Gfx.rect(x - 12, y - 18, 24 * w.ohp[i] / 6f, 3, 0xFF5A6A);
+		glow(glowV, x, y - 17);
+		Gfx.rect(x - 13, y - 39, 26, 4, 0x1A0A14);
+		Gfx.rect(x - 12, y - 38, 24 * w.ohp[i] / 6f, 2, 0xFF5A6A);
 	}
 
 	private static void barrier(World w, float x) {
@@ -416,16 +346,16 @@ final class Draw {
 	}
 
 	static void heart(float x, float y, float s) {
-		Gfx.circ(x - s * 0.5f, y - s * 0.3f, s * 0.58f, 0xFF4A6A);
-		Gfx.circ(x + s * 0.5f, y - s * 0.3f, s * 0.58f, 0xFF4A6A);
-		Gfx.tri(x - s, y, x + s, y, x, y + s * 1.1f, 0xFF4A6A);
-		Gfx.circ(x - s * 0.5f, y - s * 0.45f, s * 0.2f, 0xFFC8D0);
+		int w = Gfx.S(s * 2.5f);
+		Image m = Art.box(Atlas.HEART, w, w * 8 / 9);
+		Gfx.g.drawImage(m, Gfx.X(x) - w / 2, Gfx.Y(y) - m.getHeight() / 2, 20);
 	}
 
 	private static void foe(World w, Foe f) {
-		int tint = f.hurt > 0 && (w.time & 2) == 0 ? 0xFFFFFF : 0;
+		int var = f.hurt > 0 && (w.time & 2) == 0 ? Art.WHITE : 0;
 		if (f.type == Foe.DRONE) {
-			Fig.drone(f.x, f.y, f.anim, f.dir, tint, f.t > 12);
+			Art.spr(Atlas.DRONE, f.x, f.y, -0.12f * World.clamp(abs(f.vx), 0, 1.5f), f.dir, var);
+			if (f.t > 12) Gfx.circ(f.x + f.dir * 9, f.y + 0.5f, 2 + (w.time & 1), 0xFF4A4A);
 			return;
 		}
 		int st = f.type == Foe.THUG ? Fig.THUG : f.type == Foe.GUN ? Fig.GUN : Fig.HEAVY;
@@ -455,7 +385,7 @@ final class Draw {
 			p = Fig.pose(0.05f, 0.5f + b, 1.5f + b, -0.2f, 0.6f, 0.18f, 0.05f, -0.2f, -0.3f, 0);
 		}
 		Fig.blend(f.pose, p, sp);
-		Fig.draw(st, f.x, f.y, f.dir, f.pose, f.type == Foe.HEAVY ? 1.15f : 1, f.ground, tint);
+		Fig.draw(st, f.x, f.y, f.dir, f.pose, f.ground, var, false, w.time);
 		if (f.type == Foe.GUN && f.st == 1 && f.t < 24 && (w.time & 1) == 0) {
 			Gfx.line(Fig.handX + f.dir * 8, Fig.handY, Fig.handX + f.dir * 230, Fig.handY + (w.y - f.y) * 0.8f, 0xFF4A4A);
 		}
@@ -495,12 +425,15 @@ final class Draw {
 		else p = Fig.run(f.anim * 1.1f, 0.6f);
 		Fig.blend(f.pose, p, 0.4f);
 		glow(glowV, f.x, f.y - 20);
-		Fig.draw(Fig.ZULMAT, f.x, f.y, f.dir, f.pose, 1.18f, f.st != 4, f.hurt > 0 ? 0xFFFFFF : 0);
+		Fig.draw(Fig.ZULMAT, f.x, f.y, f.dir, f.pose, f.st != 4, f.hurt > 0 ? Art.WHITE : 0, false, w.time);
+		if (f.st == 2 || f.st == 4) {
+			Gfx.circ(Fig.handX, Fig.handY, 3.4f, 0x8A4BFF);
+			Gfx.circ(Fig.handX, Fig.handY, 1.7f, 0xE8D8FF);
+		}
 		if (f.st == 5) Gfx.textS("HIT!", Gfx.X(f.x), Gfx.Y(f.y - 66), Gfx.ts, 0x7FF6A0, 1);
 	}
 
 	private static final float[] hp = new float[10];
-	private static boolean lastSwing;
 
 	static void hero(World w) {
 		if (w.falling && w.deadT < 12) return;
@@ -548,10 +481,11 @@ final class Draw {
 		}
 		Fig.blend(hp, p, sp);
 		// scarf behind the body
+		for (int i = 1; i < 7; i++) Gfx.limb(w.scX[i - 1], w.scY[i - 1], w.scX[i], w.scY[i], 3.3f - i * 0.22f, 3.1f - i * 0.22f, 0x3A1A08);
 		for (int i = 1; i < 7; i++) {
 			Gfx.limb(w.scX[i - 1], w.scY[i - 1], w.scX[i], w.scY[i], 2.7f - i * 0.22f, 2.5f - i * 0.22f, i % 3 == 2 ? 0xFFD07A : 0xF08A1E);
 		}
-		Fig.draw(Fig.HERO, w.x, w.y, w.dir, hp, 1, stand, w.hurtT > 5 ? 0xFF6A6A : 0);
+		Fig.draw(Fig.HERO, w.x, w.y, w.dir, hp, stand, w.hurtT > 5 ? Art.RED : 0, w.swing || w.onWall || w.yankT > 0, w.time);
 		if (w.swing) rope(Fig.handX, Fig.handY, w.ax[w.anchor], w.ay[w.anchor], w.time);
 		else if (w.yankT > 0 && w.yank != null) rope(Fig.handX, Fig.handY, w.yank.x, w.yank.y - 16, w.time);
 		if (w.atkT > 2 && w.atkT < 8) {

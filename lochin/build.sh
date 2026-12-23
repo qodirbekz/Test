@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds out/TungiLochin.jar from source. No picture or sound files: everything is code.
+# Builds out/TungiLochin.jar from source. Pictures are in res/, sounds are made by code.
 # Needs: JDK 11+, curl (downloads the CLDC/MIDP API, ASM and ProGuard once).
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -27,12 +27,13 @@ $JC -bootclasspath "$W/boot:$T/cldc.jar:$T/midp.jar" -d "$W/c8" "$HERE"/src/*.ja
 CP="$T/asm.jar:$T/asm-commons.jar:$T/asm-tree.jar"
 javac -nowarn -cp "$CP" -d "$W/tool" "$HERE/build/Build.java"
 java -Djava.awt.headless=true -cp "$CP:$W/tool" Build "$W/c8" "$W/c3"
+cp "$HERE"/res/* "$W/c3/"
 (cd "$W/c3" && jar cfM "$W/raw.jar" .)
 java -cp "$T/proguard.jar" proguard.ProGuard -injars "$W/raw.jar" -outjars "$W/pre.jar" \
 	-libraryjars "$T/cldc.jar" -libraryjars "$T/midp.jar" "@$HERE/build/game.pro" > "$W/pg.log" 2>&1 || { cat "$W/pg.log"; exit 1; }
 cat > "$W/MANIFEST.MF" <<'M'
 MIDlet-Name: Tungi Lochin
-MIDlet-Version: 1.0.0
+MIDlet-Version: 2.0.0
 MIDlet-Vendor: Tungi Lochin
 MIDlet-Icon: /icon.png
 MIDlet-1: Tungi Lochin, /icon.png, LochinMIDlet

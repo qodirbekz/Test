@@ -18,7 +18,7 @@ final class View extends Canvas implements Runnable {
 	private String[] pages;
 	private int page, after; // after: 0 start chapter, 1 result, 2 choice, 3 the end
 	private String who, text;
-	private int scene;
+	private int scene, sceneT;
 	private Vector lines;
 
 	// menu
@@ -170,7 +170,9 @@ final class View extends Canvas implements Runnable {
 		}
 		String s = pages[page];
 		int a = s.indexOf('|'), b = s.indexOf('|', a + 1);
-		scene = Integer.parseInt(s.substring(0, a));
+		int sc = Integer.parseInt(s.substring(0, a));
+		if (sc != scene || page == 0) sceneT = 0; // the same picture goes on gliding
+		scene = sc;
 		who = s.substring(a + 1, b);
 		text = s.substring(b + 1);
 		lines = null;
@@ -184,6 +186,7 @@ final class View extends Canvas implements Runnable {
 	/** One game step. */
 	void tick() {
 		t++;
+		sceneT++;
 		if (state == PLAY) {
 			w.left = kL || stick < 0;
 			w.right = kR || stick > 0;
@@ -228,7 +231,7 @@ final class View extends Canvas implements Runnable {
 		if (w.locked) {
 			float mid = (w.arena0 + w.arena1) / 2 - Gfx.vw / 2, sp = (w.arena1 - w.arena0 + 40 - Gfx.vw) / 2;
 			gx = sp > 0 ? World.clamp(gx, mid - sp, mid + sp) : mid;
-			gy = Math.min(gy, w.boss.home - Gfx.vh * 0.76f);
+			gy = Math.min(gy, w.boss.home - Gfx.vh * 0.87f);
 		}
 		float low = tall && showTouch ? Gfx.vh * 0.24f : 14; // keep the hero above the buttons
 		if (gy + Gfx.vh > low) gy = low - Gfx.vh;
@@ -279,14 +282,7 @@ final class View extends Canvas implements Runnable {
 			return;
 		}
 		// menus share the title picture
-		float z = Gfx.z, vw = Gfx.vw, vh = Gfx.vh;
-		boolean side = state == TITLE && W > H;
-		Story.heroX = side ? -Gfx.W * 160f / Gfx.H * 0.24f : -4;
-		picture(state == CHOICE ? 8 : 4, t);
-		Story.heroX = -4;
-		Gfx.z = z;
-		Gfx.vw = vw;
-		Gfx.vh = vh;
+		Art.picture(state == CHOICE ? "s8.jpg" : "t.jpg", W > H ? 0.5f : 0.22f, t);
 		if (state == TITLE) {
 			title(W, H, s);
 		} else {
@@ -328,19 +324,6 @@ final class View extends Canvas implements Runnable {
 		Gfx.g.fillRect(0, Gfx.H - b, Gfx.W, b);
 		Gfx.g.fillRect(0, 0, b, Gfx.H);
 		Gfx.g.fillRect(Gfx.W - b, 0, b, Gfx.H);
-	}
-
-	private void picture(int id, int time) {
-		Gfx.z = Gfx.H / 160f;
-		if (Gfx.W / Gfx.z < 130) Gfx.z = Gfx.W / 130f;
-		Gfx.vw = Gfx.W / Gfx.z;
-		Gfx.vh = Gfx.H / Gfx.z;
-		float cx = Gfx.cx, cy = Gfx.cy;
-		Gfx.cx = -Gfx.vw / 2;
-		Gfx.cy = Gfx.vh > 165 ? -(Gfx.vh - 160) * 0.35f : 0;
-		Story.scene(id, time);
-		Gfx.cx = cx;
-		Gfx.cy = cy;
 	}
 
 	private void logo(int W, int y, int s) {
@@ -457,11 +440,7 @@ final class View extends Canvas implements Runnable {
 	}
 
 	private void cutscene(int W, int H, int s) {
-		float z = Gfx.z, vw = Gfx.vw, vh = Gfx.vh;
-		picture(scene, t);
-		Gfx.z = z;
-		Gfx.vw = vw;
-		Gfx.vh = vh;
+		Art.picture("s" + scene + ".jpg", -1, sceneT);
 		int bh = 50 * s;
 		if (lines == null) lines = Gfx.wrap(text, W - 20 * s, s);
 		if (lines.size() * 11 * s + 20 * s > bh) bh = lines.size() * 11 * s + 20 * s;

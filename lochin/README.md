@@ -1,7 +1,7 @@
 # Tungi Lochin (J2ME)
 
-Syujetli 2D ekshn-platformer. Noldan yozilgan, original qahramon va olam. Loyihada birorta ham rasm yoki tovush fayli yo'q:
-grafika, shrift, ikonka, effektlar (WAV) va musiqa (MIDI) koddan yaratiladi.
+Syujetli 2D ekshn-platformer. Noldan yozilgan, original qahramon va olam. Personajlar, shahar va hikoya sahnalari
+loyiha egasi AI bilan yaratgan rasmlardan kesib olingan (`res/`). Shrift, effektlar (WAV) va musiqa (MIDI) koddan yaratiladi.
 
 **Syujet.** Nurobod shahrini Nur O'zagi yoritadi. General Zulmat uni o'g'irlaydi, shahar zulmatga cho'kadi. Kuryer Temur nur-arqonli
 "Lochin qo'lqopi"ni kiyib, tomdan tomga uchadi. Lekin O'zakning ham, Zulmatning ham siri bor. Oxirida tanlov: 2 xil yakun.
@@ -28,6 +28,13 @@ O'yin istalgan o'lchamga moslashadi (240 x 320 vertikal ham ishlaydi).
 `./build.sh` -> `out/TungiLochin.jar` (JDK 11+, curl). Kod haqiqiy CLDC 1.1 / MIDP 2.0 API bilan kompilyatsiya qilinadi va preverify qilinadi.
 
 - `World.java`, `Foe.java`: qoidalar, fizika, bo'limlar generatori, dushmanlar
-- `Draw.java`, `Fig.java`, `Gfx.java`: grafika
-- `Story.java`: matnlar va sahnalar; `Snd.java`: tovush va musiqa; `View.java`: ekran, menyu, boshqaruv; `Save.java`: saqlash
-- `test/`: `Sim` (bot 5 bobni o'taydi), `TouchTest`, `FlowTest`, `SoundTest`, `Shot`. MIDP'ning kompyuterdagi o'rinbosari kerak, u repoda yo'q.
+- `Art.java`: rasmlarni yuklaydi, bo'laklarni aylantiradi va kattalashtiradi, natijani xotirada saqlaydi
+- `Atlas.java`: har bo'lakning joyi va bo'g'imlari (`art/tools/pack.py` yaratadi)
+- `Draw.java`, `Fig.java`, `Gfx.java`: olam, bo'g'imli personajlar, yordamchi chizish
+- `Story.java`: matnlar; `Snd.java`: tovush va musiqa; `View.java`: ekran, menyu, boshqaruv; `Save.java`: saqlash
+- `test/`: `Sim` (bot 5 bobni o'taydi), `TouchTest`, `FlowTest`, `SoundTest`, `Shot`, `Poses`. MIDP'ning kompyuterdagi o'rinbosari kerak, u repoda yo'q.
+
+## Rasmlar
+
+`python3 art/tools/pack.py <asl rasmlar> <ro'yxat> res src/Atlas.java` fonni o'chiradi, qahramonlarni 7 bo'lakka kesadi va
+`res/` ni yaratadi (Pillow, NumPy, SciPy). Asl katta rasmlar repoda yo'q.

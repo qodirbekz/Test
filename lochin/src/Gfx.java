@@ -1,7 +1,7 @@
 import javax.microedition.lcdui.Graphics;
 import javax.microedition.lcdui.Image;
 
-/** Drawing helpers: camera, thick limbs, pixel font. Everything is drawn by code. */
+/** Drawing helpers: camera, thick limbs, pixel font. */
 final class Gfx {
 	static Graphics g;
 	static int W = 240, H = 320;   // screen, pixels
@@ -16,9 +16,9 @@ final class Gfx {
 	static void size(int w, int h) {
 		W = w;
 		H = h;
-		z = h / 230f;
-		if (w / z < 290) {
-			z = w / 290f;
+		z = h / 200f;
+		if (w / z < 270) {
+			z = w / 270f;
 		}
 		vw = w / z;
 		vh = h / z;
@@ -79,13 +79,6 @@ final class Gfx {
 		g.fillArc(X(x) - w / 2, Y(y) - h / 2, w, h, 0, 360);
 	}
 
-	/** Upper half of an ellipse (domes). */
-	static void dome(float x, float y, float rx, float ry, int c) {
-		int w = S(rx * 2), h = S(ry * 2);
-		g.setColor(c);
-		g.fillArc(X(x) - w / 2, Y(y) - h / 2, w, h, 0, 180);
-	}
-
 	static void ring(float x, float y, float r, int c) {
 		int d = S(r * 2);
 		g.setColor(c);
@@ -113,17 +106,6 @@ final class Gfx {
 		int gg = ((a >> 8 & 255) * (256 - k) + (b >> 8 & 255) * k) >> 8;
 		int bb = ((a & 255) * (256 - k) + (b & 255) * k) >> 8;
 		return r << 16 | gg << 8 | bb;
-	}
-
-	/** Translucent image from an area painted on a key colour. */
-	static Image keyed(Image m, int key) {
-		int w = m.getWidth(), h = m.getHeight();
-		int[] px = new int[w * h];
-		m.getRGB(px, 0, w, 0, 0, w, h);
-		for (int i = 0; i < px.length; i++) {
-			px[i] = (px[i] & 0xFFFFFF) == key ? 0 : px[i] | 0xFF000000;
-		}
-		return Image.createRGBImage(px, w, h, true);
 	}
 
 	/** Soft disc; soft=true fades to the rim (glow), otherwise flat with a bright rim. */
